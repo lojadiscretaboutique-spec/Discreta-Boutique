@@ -280,7 +280,7 @@ export const visualHomeService = {
     batch.set(doc(db, 'home_section_schedules', id), { id, ...schedule }, { merge: true });
 
     await batch.commit();
-    await cacheService.notifyChange();
+    await cacheService.notifyChange(true);
   },
 
   // Update order list

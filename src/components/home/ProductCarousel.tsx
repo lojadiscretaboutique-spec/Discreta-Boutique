@@ -59,8 +59,9 @@ export function ProductCarousel({
     }
   };
 
-  const displayProducts = loading ? Array(4).fill(0) : products.slice(0, visibleCount);
   const isVertical = layout?.orientation === 'vertical';
+  // Grades não possuem scroll horizontal: renderizar somente seis as truncava.
+  const displayProducts = loading ? Array(4).fill(0) : (isVertical ? products : products.slice(0, visibleCount));
   const isCompactStyle = layout?.style === 'compact';
 
   const gridColsClass = isVertical 

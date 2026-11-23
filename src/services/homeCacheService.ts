@@ -4,8 +4,11 @@ import { Product } from './productService';
 import { Category } from './categoryService';
 import { visualHomeService } from './visualHomeService';
 import { getLancamentos, getDestaques, getMaisVendidos, getEmAlta, getRecomendados, fillFallback } from '../lib/ranking';
+import { fetchEligibleHomePromotions } from './homePromotionService';
+import { hasRegisteredHomeImage, isEligibleHomePromotion, validHomePromoPrice } from '../lib/homePromotionRules';
 
 export interface HomeCacheDoc {
+  schemaVersion: number;
   banners: any[];
   offerBanners: any[];
   categories: any[];
@@ -50,7 +53,9 @@ export const homeCacheService = {
       const docRef = doc(db, 'public_home_cache', 'home');
       const docSnap = await getDoc(docRef);
       if (docSnap.exists()) {
-        return docSnap.data() as HomeCacheDoc;
+        const data = docSnap.data() as HomeCacheDoc;
+        // Ignora caches antigos que truncavam as promoções e perdiam atributos.
+        return data.schemaVersion === 2 ? data : null;
       }
       return null;
     } catch (e) {
@@ -138,7 +143,7 @@ export const homeCacheService = {
       const allCats = cSnap.docs.map(d => ({ id: d.id, ...d.data() } as Category));
 
       // 6. Fetch Products & Combos (limit 150)
-      const [pSnap, combosSnap, customProdsDocs, categoryProdsSnaps] = await Promise.all([
+      const [pSnap, combosSnap, customProdsDocs, categoryProdsSnaps, eligiblePromoProducts] = await Promise.all([
         getDocs(query(
           collection(db, 'products'), 
           where('active', '==', true),
@@ -156,7 +161,8 @@ export const homeCacheService = {
           ? Promise.all(categoryIdsToFetch.slice(0, 5).map(catId => 
               getDocs(query(collection(db, 'products'), where('active', '==', true), where('categoryId', '==', catId), limit(12)))
             ))
-          : Promise.resolve([])
+          : Promise.resolve([]),
+        fetchEligibleHomePromotions()
       ]);
 
       const allFetchedProducts = pSnap.docs.map(d => ({ id: d.id, ...d.data() } as Product));
@@ -182,6 +188,7 @@ export const homeCacheService = {
       allFetchedProducts.forEach(p => mergedProductsMap.set(p.id!, p));
       explicitlyFetchedProducts.forEach(p => mergedProductsMap.set(p.id!, p));
       categoryFetchedProducts.forEach(p => mergedProductsMap.set(p.id!, p));
+      eligiblePromoProducts.forEach(p => mergedProductsMap.set(p.id!, p));
 
       const finalFetchedProductsList = Array.from(mergedProductsMap.values());
 
@@ -201,7 +208,7 @@ export const homeCacheService = {
       });
 
       const rawVisibleProducts = [...finalFetchedProductsList, ...comboProducts].filter(p => 
-        (p.images && p.images.length > 0) && 
+        hasRegisteredHomeImage(p) &&
         (p.extras?.showInCatalog !== false) &&
         (p.isCombo || (Number((p as any).stock) || 0) > 0)
       );
@@ -215,16 +222,21 @@ export const homeCacheService = {
           name: p.name || '',
           slug: p.slug || (p.name ? p.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-') : ''),
           price: p.price || 0,
-          promoPrice: p.promoPrice || p.promotionalPrice || null,
-          promotionalPrice: p.promoPrice || p.promotionalPrice || null,
+          promoPrice: validHomePromoPrice(p) ?? p.promoPrice ?? p.promotionalPrice ?? null,
+          promotionalPrice: p.promotionalPrice ?? p.promoPrice ?? null,
+          onSale: !!p.onSale,
           imageThumb: imageThumb,
-          images: p.images && p.images.length > 0 ? p.images : [{ url: imageThumb, isMain: true }],
+          // Uma imagem por item impede que o documento público exceda 1 MiB.
+          images: [{ url: imageThumb, isMain: true }],
           categoryId: p.categoryId || '',
           active: true,
           isCombo: !!p.isCombo,
           featured: !!p.featured,
           description: p.description?.substring(0, 100) || '', // essential brief description
-          stock: p.stock ?? 1,
+          stock: p.stock ?? 0,
+          sku: p.sku || '',
+          ...(p.seo?.slug ? { seo: { slug: p.seo.slug } } : {}),
+          hasVariants: !!p.hasVariants,
           rating: p.rating || 5,
           reviewsCount: p.reviewsCount || 0
         };
@@ -280,7 +292,7 @@ export const homeCacheService = {
 
       // Type-cast to fit ranking algorithms nicely
       const productsForRanking = visibleProducts as any[] as Product[];
-      ofertas = visibleProducts.filter(p => !!p.promoPrice || !!p.promotionalPrice);
+      ofertas = visibleProducts.filter(isEligibleHomePromotion);
 
       if (curadoria) {
         const pickAi = (ids: string[]) => ids.map(id => visibleProducts.find(p => p.id === id)).filter(p => !!p && !usedIds.has(p.id!)) as any[];
@@ -323,6 +335,7 @@ export const homeCacheService = {
       };
 
       const cacheDoc: HomeCacheDoc = {
+        schemaVersion: 2,
         banners,
         offerBanners,
         categories: sortedCategoriesWithImages,

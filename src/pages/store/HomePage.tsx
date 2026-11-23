@@ -22,6 +22,8 @@ import { measurePerformance } from '../../utils/performance';
 import { HomeLiveShopSection } from '../../components/home/HomeLiveShopSection';
 import { StoryShopCarousel } from '../../components/store/StoryShopCarousel';
 import { homeCacheService } from '../../services/homeCacheService';
+import { fetchEligibleHomePromotions } from '../../services/homePromotionService';
+import { applyHomeSectionLimit, hasRegisteredHomeImage, isEligibleHomePromotion } from '../../lib/homePromotionRules';
 
 interface Banner {
   id: string;
@@ -197,7 +199,7 @@ export default function HomePage() {
 
       // 5. Fetch products and combos in background (including explicit custom targets)
       const limitCount = isFull ? 150 : 40;
-      const [pSnap, combosSnap, customProdsDocs, categoryProdsSnaps] = await Promise.all([
+      const [pSnap, combosSnap, customProdsDocs, categoryProdsSnaps, eligiblePromoProducts] = await Promise.all([
         getDocs(query(
           collection(db, 'products'), 
           where('active', '==', true),
@@ -217,7 +219,8 @@ export default function HomePage() {
           ? Promise.all(categoryIdsToFetch.slice(0, 5).map(catId => 
               getDocs(query(collection(db, 'products'), where('active', '==', true), where('categoryId', '==', catId), limit(12)))
             ))
-          : Promise.resolve([])
+          : Promise.resolve([]),
+        fetchEligibleHomePromotions()
       ]);
       
       const allFetchedProducts = pSnap.docs.map(d => ({ id: d.id, ...d.data() } as Product));
@@ -245,6 +248,7 @@ export default function HomePage() {
       allFetchedProducts.forEach(p => mergedProductsMap.set(p.id!, p));
       explicitlyFetchedProducts.forEach(p => mergedProductsMap.set(p.id!, p));
       categoryFetchedProducts.forEach(p => mergedProductsMap.set(p.id!, p));
+      eligiblePromoProducts.forEach(p => mergedProductsMap.set(p.id!, p));
 
       const finalFetchedProductsList = Array.from(mergedProductsMap.values());
 
@@ -263,7 +267,7 @@ export default function HomePage() {
       });
 
       const actualVisibleProducts = [...finalFetchedProductsList, ...comboProducts].filter(p => 
-        (p.images && p.images.length > 0) && 
+        hasRegisteredHomeImage(p) &&
         (p.extras?.showInCatalog !== false) &&
         (p.isCombo || (Number((p as any).stock) || 0) > 0)
       );
@@ -313,7 +317,7 @@ export default function HomePage() {
       // Compute sections/curation
       const usedIds = new Set<string>();
       let lancamentos, destaques, maisVendidos, emAlta, recomendados, ofertas;
-      ofertas = actualVisibleProducts.filter(p => !!p.onSale || (p.promoPrice && p.promoPrice < p.price));
+      ofertas = actualVisibleProducts.filter(isEligibleHomePromotion);
 
       if (curadoria) {
         const pickAi = (ids: string[]) => ids.map(id => actualVisibleProducts.find(p => p.id === id)).filter(p => !!p && !usedIds.has(p.id!)) as Product[];
@@ -524,7 +528,7 @@ export default function HomePage() {
         }
         break;
       case 'promo':
-        result = visibleProducts.filter(p => !!p.onSale || (p.promoPrice && p.promoPrice < p.price));
+        result = visibleProducts.filter(isEligibleHomePromotion);
         break;
       case 'categories':
         if (settings.sourceDetails && settings.sourceDetails.length > 0) {
@@ -620,11 +624,8 @@ export default function HomePage() {
     }
 
     // 3. Slice according to limit
-    if (layout?.limit) {
-      result = result.slice(0, layout.limit);
-    }
-
-    return result;
+    // "Produtos em Promoção" ignora limites; nas demais fontes 0 = sem limite.
+    return applyHomeSectionLimit(result, settings.source, Number(layout?.limit));
   };
 
   return (
@@ -871,7 +872,7 @@ export default function HomePage() {
                   );
                 }
 
-                if (sectionId === 'ofertas' && (!sectionLayout || sectionLayout.style === 'standard')) {
+                if (sectionId === 'ofertas' && sectionLayout?.orientation !== 'vertical' && (!sectionLayout || sectionLayout.style === 'standard')) {
                   return (
                     <LazyLoad key={sectionId} rootMargin="300px">
                       <ImperdiveisCarousel products={sectionProducts} loading={loading} />

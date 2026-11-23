@@ -192,7 +192,7 @@ export const cacheService = {
   /**
    * Notifica de mudanças globais de dados
    */
-  async notifyChange() {
+  async notifyChange(waitForHomeCache = false) {
     try {
       this.clearAll();
       try {
@@ -206,14 +206,21 @@ export const cacheService = {
       // Auto-regenerate lightweight public home cache in the background
       try {
         const { homeCacheService } = await import('./homeCacheService');
-        homeCacheService.regenerateHomeCache().catch(err => {
-          console.warn("⚠️ Background Home Cache regeneration:", err);
-        });
+        const regeneration = homeCacheService.regenerateHomeCache();
+        if (waitForHomeCache) {
+          await regeneration;
+        } else {
+          regeneration.catch(err => {
+            console.warn("⚠️ Background Home Cache regeneration:", err);
+          });
+        }
       } catch (cacheErr) {
-        console.warn("⚠️ Failed to import homeCacheService in notifyChange:", cacheErr);
+        console.warn("⚠️ Failed to regenerate home cache in notifyChange:", cacheErr);
+        if (waitForHomeCache) throw cacheErr;
       }
     } catch (e) {
       console.warn("[Cache] Notice on notifyChange:", e);
+      if (waitForHomeCache) throw e;
     }
   },
 

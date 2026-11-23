@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import { applyHomeSectionLimit, isEligibleHomePromotion, validHomePromoPrice } from '../src/lib/homePromotionRules.ts';
+
+const valid = { active: true, stock: 3, price: 89.90, promoPrice: 49.90, images: [{ url: 'https://example.com/image.webp' }] };
+assert.equal(isEligibleHomePromotion(valid), true);
+assert.equal(validHomePromoPrice(valid), 49.90);
+assert.equal(isEligibleHomePromotion({ ...valid, stock: 0 }), false);
+assert.equal(isEligibleHomePromotion({ ...valid, active: false }), false);
+assert.equal(isEligibleHomePromotion({ ...valid, promoPrice: 89.90 }), false);
+assert.equal(isEligibleHomePromotion({ ...valid, promoPrice: 0 }), false);
+assert.equal(isEligibleHomePromotion({ ...valid, images: [] }), false);
+assert.equal(isEligibleHomePromotion({ ...valid, extras: { showInCatalog: false } }), false);
+assert.equal(isEligibleHomePromotion({ ...valid, promoPrice: undefined, promotionalPrice: 39.90 }), true);
+assert.equal(isEligibleHomePromotion({ ...valid, images: [], imageUrl: 'https://example.com/image.webp' }), true);
+assert.equal(isEligibleHomePromotion({ ...valid, onSale: true, promoPrice: null }), false);
+const promotions = Array.from({ length: 83 }, (_, id) => ({ ...valid, id }));
+assert.equal(promotions.filter(isEligibleHomePromotion).length, 83);
+assert.equal(applyHomeSectionLimit(promotions, 'promo', 6).length, 83);
+assert.equal(applyHomeSectionLimit(promotions, 'promo', 30).length, 83);
+assert.equal(applyHomeSectionLimit(promotions, 'recent', 6).length, 6);
+assert.equal(applyHomeSectionLimit(promotions, 'recent', 0).length, 83);
+assert.equal(isEligibleHomePromotion({ ...valid, promoPrice: 0, promotionalPrice: 39.90 }), true);
+console.log('OK: elegibilidade e limite da vitrine, incluindo simulação de 83 produtos (17 verificações).');

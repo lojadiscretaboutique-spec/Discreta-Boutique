@@ -10,6 +10,8 @@ import {
   STANDARD_SECTION_IDS
 } from '../../../services/visualHomeService';
 import { homeCacheService } from '../../../services/homeCacheService';
+import { fetchEligibleHomePromotions } from '../../../services/homePromotionService';
+import { applyHomeSectionLimit, isEligibleHomePromotion } from '../../../lib/homePromotionRules';
 import { openaiOfferSorting } from '../../../services/openaiOfferSorting';
 import { 
   Layout, 
@@ -48,6 +50,11 @@ interface ProductMock {
   gtin?: string;
   price: number;
   promoPrice?: number;
+  promotionalPrice?: number;
+  active: boolean;
+  stock: number;
+  images?: { url: string }[];
+  extras?: { showInCatalog?: boolean };
   imageUrl?: string;
   onSale?: boolean;
   brand?: string;
@@ -68,7 +75,7 @@ export function AdminVisualHome() {
     setRegeneratingOffers(true);
     try {
       // Filtrar produtos com promoção ou desconto ativo
-      const targetProducts = productsList.filter(p => p.promoPrice && p.promoPrice < p.price);
+      const targetProducts = productsList.filter(isEligibleHomePromotion);
       // Se não houver produtos com desconto explícito, usar a lista geral de produtos
       const listToRank = targetProducts.length > 0 ? targetProducts : productsList;
       
@@ -167,23 +174,31 @@ export function AdminVisualHome() {
       }
 
       // Load metadata with higher limit to ensure finding all custom products safely
-      const [catSnap, prodSnap] = await Promise.all([
+      const [catSnap, prodSnap, eligiblePromoProducts] = await Promise.all([
         getDocs(query(collection(db, 'categories'), where('isActive', '==', true))),
-        getDocs(query(collection(db, 'products'), where('active', '==', true), limit(600)))
+        getDocs(query(collection(db, 'products'), where('active', '==', true), limit(600))),
+        fetchEligibleHomePromotions()
       ]);
 
       setCategories(catSnap.docs.map(d => ({ id: d.id, ...d.data() } as Category)));
-      setProductsList(prodSnap.docs.map(d => {
-        const data = d.data();
+      const adminProducts = new Map<string, any>();
+      prodSnap.docs.forEach(d => adminProducts.set(d.id, { id: d.id, ...d.data() }));
+      eligiblePromoProducts.forEach(p => adminProducts.set(p.id, p));
+      setProductsList([...adminProducts.values()].map(data => {
         const mainImg = data.images && data.images.length > 0 ? (data.images.find((i: any) => i.isMain)?.url || data.images[0].url) : '';
         return {
-          id: d.id,
+          id: data.id,
           name: data.name || '',
           sku: data.sku || '',
           gtin: data.gtin || data.barcode || '',
           price: data.price || 0,
           promoPrice: data.promoPrice,
-          imageUrl: mainImg || data.imageUrl || '',
+          promotionalPrice: data.promotionalPrice,
+          active: data.active === true,
+          stock: Number(data.stock) || 0,
+          images: data.images,
+          extras: data.extras,
+          imageUrl: mainImg || data.imageUrl || data.imageThumb || '',
           onSale: data.onSale,
           brand: data.brand || '',
           categoryId: data.categoryId || '',
@@ -361,7 +376,7 @@ export function AdminVisualHome() {
 
       toast('Seção salva com sucesso', 'success');
     } catch (e) {
-      toast('Erro ao salvar as configurações', 'error');
+      toast('Não foi possível concluir a atualização da seção/cache. Verifique a conexão e regenere o cache se a seção já tiver sido salva.', 'error');
     } finally {
       setSaving(false);
     }
@@ -400,7 +415,7 @@ export function AdminVisualHome() {
     
     // Sort according to selection
     if (activeSecSettings.source === 'promo') {
-      list = list.filter(p => p.onSale || p.promoPrice);
+      list = list.filter(isEligibleHomePromotion);
     } else if (activeSecSettings.source === 'categories' && activeSecSettings.sourceDetails?.length) {
       // Simulate categories filtering
     } else if ((activeSecSettings.source === 'custom_products' || activeSecSettings.source === 'limited_promo') && activeSecSettings.sourceDetails?.length) {
@@ -422,8 +437,8 @@ export function AdminVisualHome() {
     }
 
     // Limit visible quantity in preview
-    const limitCount = activeSecLayout?.limit || 4;
-    return list.slice(0, limitCount);
+    const limitCount = Number(activeSecLayout?.limit);
+    return applyHomeSectionLimit(list, activeSecSettings.source, limitCount);
   };
 
   // Helper: Get warnings/alerts for the current section
@@ -590,7 +605,7 @@ export function AdminVisualHome() {
                         {itemSettings.source === 'custom_products' 
                           ? `Produtos: ${itemSettings.sourceDetails?.length || 0}`
                           : itemSettings.source === 'promo'
-                            ? `Ofertas: ${productsList.filter(p => p.onSale || p.promoPrice).length} prod.`
+                            ? `Ofertas: ${productsList.filter(isEligibleHomePromotion).length} prod.`
                             : itemSettings.subtitle || 'Sem subtítulo'
                         }
                       </p>
@@ -1191,14 +1206,22 @@ export function AdminVisualHome() {
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <label className="block text-[10px ] font-bold uppercase text-zinc-400 mb-1">Máx. de Produtos</label>
-                      <input 
-                        type="number" 
-                        min={1}
-                        max={30}
-                        value={activeSecLayout.limit}
-                        onChange={e => updateLayoutField('limit', Number(e.target.value))}
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-red-600 text-white text-center font-bold"
-                      />
+                      {activeSecSettings.source === 'promo' ? (
+                        <div className="rounded-xl border border-green-900/40 bg-zinc-900 px-3 py-2 text-xs font-bold text-emerald-400">
+                          Automático — todos os produtos elegíveis ({productsList.filter(isEligibleHomePromotion).length})
+                        </div>
+                      ) : (
+                        <>
+                          <input
+                            type="number"
+                            min={0}
+                            value={activeSecLayout.limit}
+                            onChange={e => updateLayoutField('limit', Math.max(0, Number(e.target.value) || 0))}
+                            className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-red-600 text-white text-center font-bold"
+                          />
+                          <p className="mt-1 text-[10px] text-zinc-500">0 = sem limite</p>
+                        </>
+                      )}
                     </div>
 
                     <div>

@@ -58,10 +58,14 @@ export function ImperdiveisCarousel({
   };
 
   const scroll = (direction: 'left' | 'right') => {
+    if (direction === 'right') {
+      // Sem esta expansão, quatro itens cabem na tela e impedem o evento de scroll.
+      setVisibleCount(prev => Math.min(prev + 12, allProducts.length));
+    }
     if (scrollRef.current) {
       const { scrollLeft, clientWidth } = scrollRef.current;
       const scrollTo = direction === 'left' ? scrollLeft - clientWidth : scrollLeft + clientWidth;
-      scrollRef.current.scrollTo({ left: scrollTo, behavior: 'smooth' });
+      requestAnimationFrame(() => scrollRef.current?.scrollTo({ left: scrollTo, behavior: 'smooth' }));
     }
   };
 
