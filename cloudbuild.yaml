@@ -7,9 +7,9 @@ steps:
     args: ['push', 'us-east1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/discreta-boutique/discreta-boutique:$COMMIT_SHA']
   - id: Deploy-YAML-hotfix
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
-    entrypoint: python3
+    entrypoint: /bin/bash
     args:
-      - scripts/deploy-cloud-run.py
+      - scripts/run-deploy-cloud-run.sh
       - --project
       - $PROJECT_ID
       - --region

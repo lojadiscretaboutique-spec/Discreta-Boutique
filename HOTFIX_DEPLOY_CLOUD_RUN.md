@@ -27,3 +27,13 @@ Referências oficiais:
 - https://docs.cloud.google.com/run/docs/configuring/services/automatic-base-image-updates
 - https://docs.cloud.google.com/sdk/gcloud/reference/run/services/replace
 - https://docs.cloud.google.com/build/docs/automating-builds/create-manage-triggers
+
+## Hotfix 2 — inicialização do interpretador (09/12/2026)
+
+O build 34918b98-0a1c-485e-9048-6aeb657d9ca4 executou a etapa `Deploy-YAML-hotfix`, mas falhou antes de iniciar o script: `exec: "python3": executable file not found in $PATH`.
+
+A etapa agora inicia `/bin/bash` e chama `scripts/run-deploy-cloud-run.sh`. O launcher consulta a raiz do SDK, procura o interpretador Python incorporado nos caminhos documentados pelo Google e só usa `python3` do PATH como alternativa. Se nenhum interpretador estiver disponível, encerra sem alterar o serviço. Não instala pacotes nem modifica o Dockerfile da aplicação. O script de migração, a validação dry-run e a exportação permanecem inalterados.
+
+Referência: https://github.com/GoogleCloudPlatform/cloud-sdk-docker/blob/master/docs/user_guide.md
+
+Testes locais: 5 testes do launcher (incluindo ausência de Python no PATH, fallback e falha segura), 6 testes de implantação simulada, 5 testes da exportação, sintaxe Bash e integridade do ZIP. O contêiner do Cloud SDK e o deploy real não foram executados neste ambiente; não há Docker ou gcloud local. A configuração do gatilho já está correta e deve ser mantida. Na próxima execução, procurar `HOTFIX CLOUD RUN: interpretador Python localizado.` e os registros de validação e implantação.
