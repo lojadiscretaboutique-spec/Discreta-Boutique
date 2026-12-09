@@ -25,4 +25,4 @@ fi
 export CLOUDSDK_PYTHON="$python_bin"
 echo 'HOTFIX CLOUD RUN: interpretador Python localizado.'
 "$python_bin" --version
-exec "$python_bin" scripts/deploy-cloud-run.py "$@"
+exec "$python_bin" -I -S scripts/deploy-cloud-run.py "$@"

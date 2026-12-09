@@ -15,7 +15,7 @@ IMAGE = 'us-east1-docker.pkg.dev/test/cloud-run-source-deploy/discreta-boutique/
 
 def fixture():
     return {'apiVersion': 'serving.knative.dev/v1', 'kind': 'Service',
-            'metadata': {'name': SERVICE, 'annotations': {'run.googleapis.com/ingress': 'all', 'run.googleapis.com/invoker-iam-disabled': 'true'}},
+            'metadata': {'name': SERVICE, 'resourceVersion': 'abc123', 'annotations': {'run.googleapis.com/ingress': 'all', 'run.googleapis.com/invoker-iam-disabled': 'true'}},
             'spec': {'template': {'metadata': {'name': 'old', 'annotations': {'run.googleapis.com/base-images': '{"app-container":"base"}', 'run.googleapis.com/sources': '{"app-container":"source"}', 'autoscaling.knative.dev/maxScale': '1'}},
                      'spec': {'runtimeClassName': m.LEGACY_RUNTIME, 'containerConcurrency': 1, 'timeoutSeconds': 300, 'serviceAccountName': 'test@example.invalid', 'containers': [{'name': 'app-container', 'image': 'scratch', 'command': ['/bin/sh'], 'args': ['-c', 'old'], 'ports': [{'containerPort': 3000}], 'env': [{'name': 'SECRET', 'value': 'fake-value'}, {'name': 'REF', 'valueFrom': {'secretKeyRef': {'name': 'test', 'key': 'latest'}}}], 'resources': {'limits': {'cpu': '1', 'memory': '3Gi'}}, 'startupProbe': {'tcpSocket': {'port': 3000}}}]}}, 'traffic': [{'latestRevision': True, 'percent': 100}]}}
 
@@ -56,30 +56,56 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(second['spec']['template']['spec']['containers'][0]['command'], ['node'])
 
     def test_wrong_service(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(m.DeployError):
             m.prepare_service(fixture(), 'other', IMAGE)
 
     def test_multicontainer_aborts(self):
         original = fixture()
         original['spec']['template']['spec']['containers'].append({'name':'sidecar','image':'other'})
-        with self.assertRaises(ValueError):
+        with self.assertRaises(m.DeployError):
             m.prepare_service(original, SERVICE, IMAGE)
 
     def test_dry_run_failure_blocks_replace(self):
-        import yaml
         calls = []
-        def mock_command(args, stage):
-            calls.append(stage)
-            if stage == 'Consultar serviço':
-                return yaml.safe_dump(fixture())
-            if stage == 'Validar serviço':
-                self.assertIn('--dry-run', args)
-                self.assertEqual(Path(args[4]).stat().st_mode & 0o777, 0o600)
-                raise RuntimeError('test validation failure')
-            self.fail('must not apply after failed validation')
-        with patch.object(m, 'run_command', side_effect=mock_command), patch('sys.argv', ['deploy', '--project','test','--region','us-east1','--service',SERVICE,'--image',IMAGE]):
-            with self.assertRaises(RuntimeError): m.main()
-        self.assertEqual(calls, ['Consultar serviço','Validar serviço'])
+        def mock_request(url, token, method='GET', payload=None, stage='Consultar serviço'):
+            calls.append((method, stage))
+            if method == 'GET': return fixture()
+            self.assertTrue(url.endswith('?dryRun=all'))
+            self.assertEqual(payload['metadata']['resourceVersion'], 'abc123')
+            raise m.DeployError('test validation failure')
+        with patch.object(m, 'get_token', return_value='fake'), patch.object(m, 'request_json', side_effect=mock_request), patch('sys.argv', ['deploy', '--project','test-project','--region','us-east1','--service',SERVICE,'--image',IMAGE.replace('/test/', '/test-project/')]):
+            with self.assertRaises(m.DeployError): m.main()
+        self.assertEqual(calls, [('GET','Consultar serviço'),('PUT','Validar serviço')])
+
+    def test_missing_resource_version_blocks(self):
+        obj = fixture(); del obj['metadata']['resourceVersion']
+        with self.assertRaises(m.DeployError): m.prepare_service(obj, SERVICE, IMAGE)
+
+    def test_output_metadata_removed(self):
+        obj = fixture(); obj['metadata'].update({'generation':254,'uid':'fake'}); obj['metadata']['annotations']['run.googleapis.com/urls']='fake'; obj['status']={'fake':True}
+        updated,_=m.prepare_service(obj,SERVICE,IMAGE)
+        self.assertNotIn('status',updated); self.assertNotIn('uid',updated['metadata']); self.assertNotIn('run.googleapis.com/urls',updated['metadata']['annotations'])
+        self.assertEqual(updated['metadata']['resourceVersion'],'abc123')
+
+    def test_ready_poll(self):
+        obj,_=m.prepare_service(fixture(),SERVICE,IMAGE); obj['metadata']['generation']=255; obj['status']={'observedGeneration':255,'conditions':[{'type':'Ready','status':'True'}],'latestCreatedRevisionName':'new','latestReadyRevisionName':'new'}
+        with patch.object(m,'request_json',return_value=obj): m.wait_ready('https://example.invalid','fake',obj,IMAGE)
+
+    def test_poll_rejects_concurrent_change(self):
+        obj,_=m.prepare_service(fixture(),SERVICE,IMAGE); obj['metadata']['generation']=256
+        with patch.object(m,'request_json',return_value=obj), self.assertRaises(m.DeployError): m.wait_ready('https://example.invalid','fake',{'metadata':{'generation':255}},IMAGE)
+
+    def test_http_error_is_sanitized(self):
+        import io, json
+        err=m.HTTPError('https://example.invalid',400,'bad',{},io.BytesIO(json.dumps({'error':{'status':'INVALID_ARGUMENT','message':'source annotation secret-value'}}).encode()))
+        with patch.object(m,'urlopen',side_effect=err), self.assertRaises(m.DeployError) as raised: m.request_json('https://example.invalid','private-token')
+        self.assertIn('HTTP 400 / INVALID_ARGUMENT',str(raised.exception)); self.assertNotIn('secret-value',str(raised.exception)); self.assertNotIn('private-token',str(raised.exception))
+
+    def test_full_flow(self):
+        obj,_=m.prepare_service(fixture(),SERVICE,IMAGE.replace('/test/', '/test-project/')); obj['metadata']['generation']=255
+        with patch.object(m,'get_token',return_value='fake'), patch.object(m,'request_json',side_effect=[fixture(),{},obj]) as req, patch.object(m,'wait_ready') as ready, patch('sys.argv',['deploy','--project','test-project','--region','us-east1','--service',SERVICE,'--image',IMAGE.replace('/test/', '/test-project/')]):
+            m.main()
+        self.assertEqual(req.call_count,3); self.assertTrue(req.call_args_list[1].args[0].endswith('?dryRun=all')); self.assertFalse(req.call_args_list[2].args[0].endswith('?dryRun=all')); ready.assert_called_once()
 
 if __name__ == '__main__':
     unittest.main()

@@ -37,3 +37,16 @@ A etapa agora inicia `/bin/bash` e chama `scripts/run-deploy-cloud-run.sh`. O la
 Referência: https://github.com/GoogleCloudPlatform/cloud-sdk-docker/blob/master/docs/user_guide.md
 
 Testes locais: 5 testes do launcher (incluindo ausência de Python no PATH, fallback e falha segura), 6 testes de implantação simulada, 5 testes da exportação, sintaxe Bash e integridade do ZIP. O contêiner do Cloud SDK e o deploy real não foram executados neste ambiente; não há Docker ou gcloud local. A configuração do gatilho já está correta e deve ser mantida. Na próxima execução, procurar `HOTFIX CLOUD RUN: interpretador Python localizado.` e os registros de validação e implantação.
+
+## Hotfix V3 — 09/12/2026
+
+Log V2: Python 3.14.10 iniciou, seguido de erro genérico antes de consultar o serviço. A provável falha era o carregamento do PyYAML; a exceção original foi ocultada e não pode ser confirmada retrospectivamente.
+
+V3 usa exclusivamente a biblioteca padrão do Python, invocada com `-I -S`, e o token da conta de serviço do Cloud Build via `gcloud auth print-access-token`. Consulta e substitui o serviço existente pela API REST v1 regional, mantendo o resourceVersion para proteção contra concorrência. Remove as referências legadas à origem, à imagem base e o comando de inicialização legado; mantém os parâmetros operacionais, variáveis, referências a segredos e tráfego. Remove campos de resposta gerados pelo servidor. Executa PUT com `dryRun=all` antes do PUT efetivo e aguarda a revisão Ready, verificando geração e imagem. Não registra tokens ou respostas integrais; falhas retornam etapa, categoria e HTTP/status canônico quando disponível. Nenhum arquivo de configuração com segredos é gravado em disco pelo script.
+
+Referências oficiais:
+- https://docs.cloud.google.com/run/docs/reference/rest/v1/namespaces.services/get
+- https://docs.cloud.google.com/run/docs/reference/rest/v1/namespaces.services/replaceService
+- https://docs.cloud.google.com/run/docs/configuring/services/automatic-base-image-updates
+
+Testes locais: 12 do deploy com Python isolado, 5 do launcher, 5 da exportação; 22 aprovados. Bash syntax check aprovado. API, autenticação, concorrência e prontidão testadas com mocks, sem acesso ao projeto real. Build Docker completo e deploy V3 não executados localmente. O gatilho deve continuar apontando para o cloudbuild.yaml da raiz, sem alterações adicionais.

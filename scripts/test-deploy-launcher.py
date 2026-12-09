@@ -39,7 +39,7 @@ class LauncherTest(unittest.TestCase):
         r, py, _ = self.simulate()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(py, r.stdout)
-        self.assertIn('scripts/deploy-cloud-run.py\n--project\ntest\n--image\nfake-image', r.stdout)
+        self.assertIn('-I\n-S\nscripts/deploy-cloud-run.py\n--project\ntest\n--image\nfake-image', r.stdout)
 
     def test_prefer_bundled_over_system(self):
         r, py, fallback = self.simulate(bundled=True, fallback=True)
