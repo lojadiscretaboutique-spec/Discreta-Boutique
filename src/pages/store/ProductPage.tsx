@@ -16,6 +16,7 @@ import { useCustomerAuthStore } from '../../store/customerAuthStore';
 import { customerService } from '../../services/customerService';
 import { getAutoTextColor } from '../../utils/themeUtils';
 import { getComboReservedStocks, adjustProductAndVariantsWithReservations } from '../../utils/comboStockHelper';
+import { resolveVariantCatalogPromoPrice } from '../../lib/variantPromotionPrice';
 
 // Contrast color calculation helper
 function getContrastColor(hexColor: string): string {
@@ -135,13 +136,30 @@ export function ProductPage() {
   const primaryBtnBg = currentTheme.buttonColor || currentTheme.primaryColor || '#D32F2F';
   const primaryBtnText = resolveThemeColor(currentTheme.buttonTextColor, getAutoTextColor(primaryBtnBg));
 
-  // Apply promotion logic
-  const pricing = product ? calculateProductPrice({
-    id: product.id!,
-    categoryId: product.categoryId,
-    price: selectedVariant?.price || product.price,
-    promoPrice: selectedVariant ? undefined : product.promoPrice
-  }) : { price: 0, originalPrice: 0, promotion: null, isFreeShipping: false };
+  // Every price shown for a variant (header, selector, subtotal, cart) uses
+  // the same rule. The parent's promoPrice applies when a variant has none;
+  // the promotion engine still checks variant-specific campaigns first.
+  const getVariantPricing = (parent: Product, variant: ProductVariant) => {
+    const listPrice = Number(variant.price) || parent.price;
+    return calculateProductPrice({
+      id: parent.id || '',
+      categoryId: parent.categoryId,
+      price: listPrice,
+      variantId: variant.id,
+      promoPrice: resolveVariantCatalogPromoPrice(parent.promoPrice, variant.promoPrice, listPrice)
+    });
+  };
+
+  const pricing = product
+    ? (selectedVariant
+      ? getVariantPricing(product, selectedVariant)
+      : calculateProductPrice({
+          id: product.id || '',
+          categoryId: product.categoryId,
+          price: product.price,
+          promoPrice: product.promoPrice
+        }))
+    : { price: 0, originalPrice: 0, promotion: null, isFreeShipping: false };
 
   // Adjust currentPrice to use pricing from hook
   const currentPrice = pricing.price;
@@ -341,11 +359,12 @@ export function ProductPage() {
         const variant = variants.find(v => v.id === variantId);
         if (!variant) return;
 
+        const variantPricing = getVariantPricing(product, variant);
         addItem({
           id: `${product.id || 'prod'}-${variantId}`,
           productId: product.id || '',
           name: product.name,
-          price: Number(variant.price || currentPrice),
+          price: variantPricing.price,
           quantity: quantity,
           sku: variant.sku || product.sku,
           gtin: variant.barcode || product.gtin,
@@ -354,12 +373,13 @@ export function ProductPage() {
           variantName: variant.name,
           costPrice: variant.costPrice || product.costPrice || 0,
           searchId,
-          isFreeShipping: pricing.isFreeShipping,
+          isFreeShipping: variantPricing.isFreeShipping,
           categoryId: product.categoryId,
-          originalPrice: originalPrice,
-          promoPrice: undefined,
-          promoAllowedPaymentMethods: pricing.promotion?.allowedPaymentMethods || [],
-          promotionId: pricing.promotion?.id
+          originalPrice: variantPricing.originalPrice,
+          promoPrice: resolveVariantCatalogPromoPrice(product.promoPrice, variant.promoPrice, Number(variant.price) || product.price),
+          promoAllowedPaymentMethods: variantPricing.promotion?.allowedPaymentMethods || [],
+          promotionId: variantPricing.promotion?.id,
+          isPriceListCampaign: variantPricing.promotion?.type === 'price_list'
         });
       });
       setSelectedQuantities({});
@@ -385,7 +405,8 @@ export function ProductPage() {
         originalPrice: originalPrice,
         promoPrice: product.promoPrice,
         promoAllowedPaymentMethods: pricing.promotion?.allowedPaymentMethods || [],
-        promotionId: pricing.promotion?.id
+        promotionId: pricing.promotion?.id,
+        isPriceListCampaign: pricing.promotion?.type === 'price_list'
       });
     }
     
@@ -653,6 +674,7 @@ export function ProductPage() {
                     textColor={bgText}
                     cardColor={cardColorBg}
                     borderColor={cardBorderHex}
+                    getVariantPrice={v => getVariantPricing(product, v).price}
                   />
                   
                   {Object.values(selectedQuantities).reduce((acc, qty) => acc + qty, 0) > 0 && (
@@ -665,7 +687,9 @@ export function ProductPage() {
                           Subtotal: {formatCurrency(
                             Object.entries(selectedQuantities).reduce((acc, [id, qty]) => {
                               const v = variants.find(variant => variant.id === id);
-                              return acc + ((v?.price || currentPrice) * qty);
+                              if (!v) return acc;
+                              const vPricing = getVariantPricing(product, v);
+                              return acc + vPricing.price * qty;
                             }, 0)
                           )}
                         </p>

@@ -399,7 +399,7 @@ export function AdminCategories() {
 
   const handleGenerateAI = async () => {
     if (!form.name) {
-      toast("Digite o nome da categoria primeiro para a IA analisar.", "warning");
+      toast("Informe primeiro o nome da categoria.", "warning");
       return;
     }
 
@@ -416,7 +416,7 @@ export function AdminCategories() {
         seoKeywords: data.palavras_chave.join(', ') || prev.seoKeywords
       }));
 
-      toast("Conteúdo gerado pela IA com sucesso!", "success");
+      toast("Rascunho da categoria preparado com regras locais.", "success");
     } catch (err: any) {
       console.error(err);
       toast(err.message || "Erro ao gerar conteúdo com IA.", "error");
@@ -658,7 +658,7 @@ export function AdminCategories() {
                     className="border-red-600/30 text-red-500 hover:bg-red-950/20"
                   >
                     {generatingAI ? <div className="w-4 h-4 border-2 border-red-500 border-t-transparent rounded-full animate-spin mr-2"></div> : <Sparkles size={14} className="mr-2" />}
-                    {generatingAI ? 'Gerando...' : 'Gerar com IA'}
+                    {generatingAI ? 'Gerando...' : 'Preparar texto'}
                   </Button>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -893,7 +893,7 @@ export function AdminCategories() {
                     className="border-red-600/30 text-red-500 hover:bg-red-950/20"
                   >
                     {generatingAI ? <div className="w-4 h-4 border-2 border-red-500 border-t-transparent rounded-full animate-spin mr-2"></div> : <Sparkles size={14} className="mr-2" />}
-                    {generatingAI ? 'Gerando...' : 'Otimizar com IA'}
+                    {generatingAI ? 'Gerando...' : 'Preparar SEO'}
                   </Button>
                 </div>
                 <div className="space-y-6">
@@ -1213,7 +1213,7 @@ export function AdminCategories() {
                 </div>
                 <div>
                   <h2 className="text-xl font-bold text-white">SEO Inteligente em Massa</h2>
-                  <p className="text-xs text-slate-400">Otimização automática de categorias via OpenAI</p>
+                  <p className="text-xs text-slate-400">Otimização de categorias por regras locais</p>
                 </div>
               </div>
               <button 
@@ -1274,7 +1274,7 @@ export function AdminCategories() {
 
                   <div className="p-4 bg-blue-900/10 border border-blue-900/30 rounded-2xl">
                     <p className="text-xs text-blue-400 leading-relaxed text-center">
-                      Este processo utilizará a API da OpenAI para analisar cada categoria e gerar descrições, títulos e tags otimizados. Dependendo do número de categorias, pode levar alguns minutos.
+                      Este processo cria descrições e sugestões de títulos e tags por regras locais. Revise o conteúdo antes de salvar.
                     </p>
                   </div>
                 </>
@@ -1318,7 +1318,7 @@ export function AdminCategories() {
 
                   <div className="flex flex-col items-center gap-3">
                     <Loader2 className="text-red-600 animate-spin" size={32} />
-                    <p className="text-xs text-slate-400 animate-pulse">Aguarde, a inteligência artificial está processando...</p>
+                    <p className="text-xs text-slate-400 animate-pulse">Preparando rascunhos e metadados locais...</p>
                   </div>
                 </div>
               )}

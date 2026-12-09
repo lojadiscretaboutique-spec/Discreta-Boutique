@@ -11,8 +11,8 @@ import {
 } from '../../../services/visualHomeService';
 import { homeCacheService } from '../../../services/homeCacheService';
 import { fetchEligibleHomePromotions } from '../../../services/homePromotionService';
-import { applyHomeSectionLimit, isEligibleHomePromotion } from '../../../lib/homePromotionRules';
-import { openaiOfferSorting } from '../../../services/openaiOfferSorting';
+import { applyHomeSectionLimit, isEligibleAnyHomePromotion } from '../../../lib/homePromotionRules';
+import { promotionService, type Promotion } from '../../../services/promotionService';
 import { 
   Layout, 
   Eye, 
@@ -67,6 +67,7 @@ export function AdminVisualHome() {
   const { toast } = useFeedback();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [campaignPromotions, setCampaignPromotions] = useState<Promotion[]>([]);
   const [regeneratingCache, setRegeneratingCache] = useState(false);
 
   const [regeneratingOffers, setRegeneratingOffers] = useState(false);
@@ -74,20 +75,12 @@ export function AdminVisualHome() {
   const handleRegenerateOffersIA = async () => {
     setRegeneratingOffers(true);
     try {
-      // Filtrar produtos com promoção ou desconto ativo
-      const targetProducts = productsList.filter(isEligibleHomePromotion);
-      // Se não houver produtos com desconto explícito, usar a lista geral de produtos
-      const listToRank = targetProducts.length > 0 ? targetProducts : productsList;
-      
-      await openaiOfferSorting.rankOffers(listToRank as any[], true);
-      
-      toast('Vitrine premium gerada e ranqueada com IA com sucesso!', 'success');
-      
-      // Regenerate the general home cache as well so the changes reflect on the frontend
+      // Recalcular somente pelo cadastro e pelas configurações salvas no Visual Home.
       await homeCacheService.regenerateHomeCache();
+      toast('Vitrine atualizada conforme as regras configuradas!', 'success');
     } catch (err: any) {
       console.error(err);
-      toast('Erro ao gerar vitrine premium com IA', 'error');
+      toast('Não foi possível atualizar a vitrine', 'error');
     } finally {
       setRegeneratingOffers(false);
     }
@@ -174,11 +167,13 @@ export function AdminVisualHome() {
       }
 
       // Load metadata with higher limit to ensure finding all custom products safely
-      const [catSnap, prodSnap, eligiblePromoProducts] = await Promise.all([
+      const [catSnap, prodSnap, eligiblePromoProducts, promotions] = await Promise.all([
         getDocs(query(collection(db, 'categories'), where('isActive', '==', true))),
         getDocs(query(collection(db, 'products'), where('active', '==', true), limit(600))),
-        fetchEligibleHomePromotions()
+        fetchEligibleHomePromotions(),
+        promotionService.getAll().catch(() => [])
       ]);
+      setCampaignPromotions(promotions);
 
       setCategories(catSnap.docs.map(d => ({ id: d.id, ...d.data() } as Category)));
       const adminProducts = new Map<string, any>();
@@ -415,7 +410,7 @@ export function AdminVisualHome() {
     
     // Sort according to selection
     if (activeSecSettings.source === 'promo') {
-      list = list.filter(isEligibleHomePromotion);
+      list = list.filter(p => isEligibleAnyHomePromotion(p, campaignPromotions));
     } else if (activeSecSettings.source === 'categories' && activeSecSettings.sourceDetails?.length) {
       // Simulate categories filtering
     } else if ((activeSecSettings.source === 'custom_products' || activeSecSettings.source === 'limited_promo') && activeSecSettings.sourceDetails?.length) {
@@ -534,7 +529,7 @@ export function AdminVisualHome() {
             onClick={handleRegenerateOffersIA}
             className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 hover:border-purple-600/30 text-white rounded-xl px-4 py-2.5 font-bold text-xs uppercase tracking-wider transition-all disabled:opacity-50"
           >
-            <Sparkles size={16} className={`text-purple-400 ${regeneratingOffers ? 'animate-spin' : ''}`} /> {regeneratingOffers ? 'Gerando vitrine...' : 'Regenerar vitrine premium com IA'}
+            <Sparkles size={16} className={`text-purple-400 ${regeneratingOffers ? 'animate-spin' : ''}`} /> {regeneratingOffers ? 'Gerando vitrine...' : 'Atualizar vitrine por regras locais'}
           </button>
 
           <button 
@@ -605,7 +600,7 @@ export function AdminVisualHome() {
                         {itemSettings.source === 'custom_products' 
                           ? `Produtos: ${itemSettings.sourceDetails?.length || 0}`
                           : itemSettings.source === 'promo'
-                            ? `Ofertas: ${productsList.filter(isEligibleHomePromotion).length} prod.`
+                            ? `Ofertas: ${productsList.filter(p => isEligibleAnyHomePromotion(p, campaignPromotions)).length} prod.`
                             : itemSettings.subtitle || 'Sem subtítulo'
                         }
                       </p>
@@ -852,7 +847,7 @@ export function AdminVisualHome() {
                     <option value="best_seller">Produtos Mais Vendidos</option>
                     <option value="views">Produtos Mais Visualizados (Em Alta)</option>
                     <option value="recent">Lançamentos (Recém-Cadastrados)</option>
-                    <option value="ai_recs">Sugestões de IA Personalizada</option>
+                    <option value="ai_recs">Recomendações automáticas (sem IA)</option>
                     <option value="stock">Produtos com Maior Estoque</option>
                     <option value="random">Giro Aleatório de Produtos</option>
                   </select>
@@ -1208,7 +1203,7 @@ export function AdminVisualHome() {
                       <label className="block text-[10px ] font-bold uppercase text-zinc-400 mb-1">Máx. de Produtos</label>
                       {activeSecSettings.source === 'promo' ? (
                         <div className="rounded-xl border border-green-900/40 bg-zinc-900 px-3 py-2 text-xs font-bold text-emerald-400">
-                          Automático — todos os produtos elegíveis ({productsList.filter(isEligibleHomePromotion).length})
+                          Automático — todos os produtos elegíveis ({productsList.filter(p => isEligibleAnyHomePromotion(p, campaignPromotions)).length})
                         </div>
                       ) : (
                         <>

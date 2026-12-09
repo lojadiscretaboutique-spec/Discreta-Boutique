@@ -369,7 +369,7 @@ export function AdminPostagem() {
     return postIdeias.filter(post => post.date === dayStr);
   };
 
-  // Generate post ideas using OpenAI
+  // Generate post draft ideas using local rules
   const handleGenerateAiPosts = async () => {
     if (!aiStartDate || !aiEndDate) {
       toast('As datas de início e fim são obrigatórias.', 'warning');
@@ -437,12 +437,12 @@ export function AdminPostagem() {
       });
 
       if (!response.ok) {
-        throw new Error('A API retornou um erro ao processar a solicitação com OpenAI');
+        throw new Error('Não foi possível preparar as ideias de postagem');
       }
 
       const resData = await response.json();
       if (!resData.success || !resData.ideas) {
-        throw new Error(resData.error || 'Erro na resposta da inteligência artificial');
+        throw new Error(resData.error || 'Resposta inesperada ao preparar ideias');
       }
 
       const generatedIdeas = resData.ideas; // array of { date, titulo, descricao, hashtags }
@@ -488,7 +488,7 @@ export function AdminPostagem() {
             Ideias de Feed & Calendário de Postagem
           </h2>
           <p className="text-sm font-bold text-slate-500">
-            Planeje os temas, posts e copies elegantes para o Instagram com auxílio do ChatGPT
+            Planeje os temas, posts e copies elegantes para o Instagram com modelos e dados da sua loja
           </p>
         </div>
         
@@ -499,7 +499,7 @@ export function AdminPostagem() {
             className="gap-2 border-red-500/20 text-slate-100 hover:bg-slate-800"
           >
             <Sparkles className="w-4 h-4 text-red-500 animate-pulse" />
-            Gerador Inteligente por IA
+            Ideias de Postagem por Regras Locais
           </Button>
 
           <Button 
@@ -511,7 +511,7 @@ export function AdminPostagem() {
             className="gap-2 border-red-500/20 text-slate-100 hover:bg-slate-800"
           >
             <SettingsIcon className="w-4 h-4 text-red-500" />
-            Configurar Prompt ChatGPT
+            Configurar Briefing
           </Button>
         </div>
       </div>
@@ -522,7 +522,7 @@ export function AdminPostagem() {
            <div className="flex justify-between items-center border-b border-rose-500/10 pb-3">
               <h3 className="text-md font-black uppercase text-red-500 flex items-center gap-2">
                  <Sparkles className="text-red-500 w-5 h-5 animate-pulse" />
-                 Módulo de Geração em Massa com IA (OpenAI)
+                 Módulo de Modelos de Postagens
               </h3>
               <button onClick={() => setShowAiGenerator(false)} className="text-slate-400 hover:text-white transition-colors cursor-pointer">
                  <X size={18} />
@@ -981,7 +981,7 @@ export function AdminPostagem() {
                                   )}
                                 </Button>
 
-                                {/* Copy for ChatGPT template button */}
+                                {/* Copy post briefing template button */}
                                 <Button 
                                   onClick={() => copyFormattedPrompt(post)}
                                   size="sm" 
@@ -996,7 +996,7 @@ export function AdminPostagem() {
                                     </>
                                   ) : (
                                     <>
-                                      <Copy size={10} /> ChatGPT
+                                      <Copy size={10} / > Copiar briefing
                                     </>
                                   )}
                                 </Button>
@@ -1127,13 +1127,13 @@ export function AdminPostagem() {
 
       </div>
 
-      {/* ChatGPT Config Modal Overlay */}
+      {/* Briefing Config Modal Overlay */}
       {isConfigOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex justify-center items-center z-50 p-4">
           <div className={cn("w-full max-w-2xl rounded-3xl border p-6 space-y-4 shadow-xl", theme === 'dark' ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200")}>
             <div className="flex items-center justify-between border-b border-rose-500/10 pb-3">
               <h4 className="text-base font-black uppercase tracking-wider text-red-500 flex items-center gap-2">
-                <SettingsIcon className="w-5 h-5" /> Configuração do Prompt para ChatGPT
+                <SettingsIcon className="w-5 h-5" /> Configuração do Briefing para Copiar
               </h4>
               <button 
                 onClick={() => setIsConfigOpen(false)} 

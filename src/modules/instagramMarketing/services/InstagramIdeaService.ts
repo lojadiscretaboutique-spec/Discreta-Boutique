@@ -1,11 +1,11 @@
-import { OpenAIContentService } from './OpenAIContentService.js';
+import { LocalContentService } from './LocalContentService.js';
 import { InstagramSuggestion } from '../types/index.js';
 
 export class InstagramIdeaService {
-  private contentService: OpenAIContentService;
+  private contentService: LocalContentService;
 
   constructor() {
-    this.contentService = new OpenAIContentService();
+    this.contentService = new LocalContentService();
   }
 
   async generateWeeklyIdeas(

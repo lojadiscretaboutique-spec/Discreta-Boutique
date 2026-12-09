@@ -60,85 +60,16 @@ const normalizeQuery = (text: string) => {
     .trim();
 };
 
+// Interpretação determinística: não reaproveitar respostas de modelos gravadas
+// no antigo cache e não consultar Firestore para cada consulta textual.
 export const interpretSearch = async (req: Request, res: Response) => {
   try {
     const { busca } = InterpretSearchInput.parse(req.body);
     const normalizedBusca = normalizeQuery(busca);
-    const cacheId = "ai_meta_" + normalizedBusca.replace(/\s+/g, '_').substring(0, 50);
-
-    // 1. Tentar Buscar no Cache de Interpretação
-    try {
-      const { getDoc, doc } = await import('firebase/firestore');
-      const cacheRef = doc(db, 'ai_query_cache', cacheId);
-      const cacheSnap = await getDoc(cacheRef);
-      if (cacheSnap.exists()) {
-        const cachedData = cacheSnap.data();
-        if (cachedData.timestamp && (Date.now() - cachedData.timestamp.toMillis()) < 1000 * 60 * 60 * 24 * 7) {
-           console.log(`[SEARCH][CACHE_HIT] ${busca}`);
-           return res.json({
-             searchId: cachedData.id || cacheId,
-             interpretacao: cachedData.interpretacao
-           });
-        }
-      }
-    } catch(e) {
-      console.warn('[SEARCH][CACHE_READ_ERROR]', e);
-    }
-
-    // 2. Chamar IA para interpretar a intenção (Sem pedir produtos)
-    let interpretacao: any = {
-      termo_busca: busca,
-      categoria: 'Outros',
-      intencao: '',
-      caracteristicas: [],
-      sinonimos: [],
-      termos_relacionados: [],
-      mensagem_personalizada: ''
-    };
-
-    try {
-       interpretacao = await Promise.race([
-          aiService.interpretSearch(busca),
-          new Promise<any>((_, reject) => setTimeout(() => reject(new Error('AI Timeout')), 10000))
-       ]) as any;
-    } catch (e) {
-       console.warn('[SEARCH][AI_TIMEOUT/ERROR]', e);
-    }
-
-    // 3. Registrar a busca para analytics (Opcional)
-    try {
-      await addDoc(collection(db, 'intelligent_searches'), {
-        id: cacheId,
-        termo: busca,
-        interpretacao: interpretacao,
-        timestamp: serverTimestamp(),
-        cliques: 0,
-        conversoes: 0
-      });
-    } catch (e) {
-      console.warn('[SEARCH][SAVE_ERROR]', e);
-    }
-
-    const payload = {
-      searchId: cacheId,
-      interpretacao
-    };
-
-    // 4. Salvar no Cache
-    try {
-      const { setDoc, doc } = await import('firebase/firestore');
-      await setDoc(doc(db, 'ai_query_cache', cacheId), {
-        ...payload,
-        timestamp: serverTimestamp()
-      });
-    } catch(e) {
-      console.warn('[SEARCH][CACHE_SAVE_ERROR]', e);
-    }
-
-    res.json(payload);
+    const searchId = 'busca_local_' + normalizedBusca.replace(/[^a-z0-9]+/g,'_').slice(0,60);
+    res.json({searchId, interpretacao: await aiService.interpretSearch(busca)});
   } catch (error: any) {
-    console.error(`[SEARCH][FATAL_ERROR]`, error.message);
-    res.status(500).json({ error: "Falha na interpretação da busca" });
+    res.status(400).json({ error: 'Informe um termo válido para buscar produtos.' });
   }
 };
 
@@ -333,18 +264,15 @@ export const suggestCartComplements = async (req: Request, res: Response) => {
       const isNotIdInCart = !cartIds.includes(p.id);
       const hasImage = p.images && p.images.length > 0;
       const showsInCatalog = p.extras?.showInCatalog !== false;
-      const hasStock = p.allowBackorder || !p.controlStock || (Number(p.stock) > 0);
+      const hasStock = p.allowBackorder || !p.controlStock || Number(p.stock) > 0 ||
+        (Array.isArray(p.variants) && p.variants.some((v: any) => Number(v.stock) > 0));
       return isNotIdInCart && p.active === true && hasImage && showsInCatalog && hasStock;
     });
 
-    // Fallback: se o filtro rigoroso remover TUDO, relaxamos para mostrar produtos Ativos (mesmo sem estoque/imagem)
-    if (candidateProducts.length === 0 && allProducts.length > 0) {
-      candidateProducts = allProducts.filter(p => !cartIds.includes(p.id) && p.active === true);
-    }
-
+    // Sem fallback que mostre ao cliente itens sem imagem ou indisponíveis.
     const ranked = candidateProducts.map(p => {
-      // Começamos com um pequeno fator aleatório para garantir variedade em produtos com relevância similar
-      let score = Math.random() * 5; 
+      // Pontuação fixa: classificação estável para o mesmo catálogo.
+      let score = 0; 
       const nameInfo = (p.name + " " + (p.description || "")).toLowerCase();
       const catInfo = (p.categoryId || p.category || "").toLowerCase();
       
@@ -365,29 +293,11 @@ export const suggestCartComplements = async (req: Request, res: Response) => {
       return { ...p, score };
     });
 
-    // Ordenar por score decrecente
-    ranked.sort((a, b) => b.score - a.score);
-
-    // Pegamos os top 6 e desses escolhemos 2 aleatoriamente para sugerir,
-    // ou apenas pegamos os top 2 se o score do primeiro for MUITO superior ao resto.
-    const topPool = ranked.slice(0, 6);
-    let selectedProducts = [];
-    
-    if (topPool.length > 0) {
-      // Se o primeiro é um "Super Match" (> 20 pontos de diferença pro segundo), mantém ele
-      if (topPool.length > 1 && (topPool[0].score - topPool[1].score) > 20) {
-        selectedProducts.push(topPool[0]);
-        // O segundo escolhemos aleatoriamente entre os outros 5
-        const remaining = topPool.slice(1);
-        if (remaining.length > 0) {
-          selectedProducts.push(remaining[Math.floor(Math.random() * remaining.length)]);
-        }
-      } else {
-        // Shuffle do pool de 6 e pega 2
-        const shuffled = [...topPool].sort(() => Math.random() - 0.5);
-        selectedProducts = shuffled.slice(0, 2);
-      }
-    }
+    // Empates são resolvidos pelo nome e ID para preservar a ordem entre acessos.
+    ranked.sort((a, b) => b.score - a.score ||
+      String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR') ||
+      String(a.id || '').localeCompare(String(b.id || ''), 'pt-BR'));
+    const selectedProducts = ranked.slice(0, 2);
 
     res.json({
       motivo: suggestion.motivo,
@@ -434,7 +344,7 @@ export const suggestRelatedProducts = async (req: Request, res: Response) => {
         return p.active === true && hasImage && showsInCatalog && hasStock;
       });
 
-    // 2. Chamar IA para seleção inteligente
+    // 2. Executar regras locais de relevância e disponibilidade
     const aiRecommendation = await aiService.suggestRelatedProducts(targetProduct, allProducts);
 
     // 3. Cruzar IDs com objetos reais
@@ -472,7 +382,7 @@ export const generateHomeCuratory = async (req: Request, res: Response) => {
       .map(d => ({ id: d.id, ...d.data() }) as any)
       .filter(p => (p.images && p.images.length > 0) && (p.extras?.showInCatalog !== false));
     
-    // Call AI to generate curation
+    // Curadoria local, sem serviços de modelos
     const result = await aiService.homeCuratory(all);
 
     res.json({ success: true, result });
@@ -499,7 +409,7 @@ export const generateStrategicReport = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Dados para análise não fornecidos' });
     }
 
-    // Call AI Service with the data sent from the client
+    // Calcular relatório com os dados enviados pelo painel
     const result = await aiService.generateStrategicReport(data);
     
     res.json({ success: true, result });
@@ -518,7 +428,7 @@ export const rankOffers = async (req: Request, res: Response) => {
     const rankedIds = await aiService.rankOffers(products, !!force);
     res.json(rankedIds);
   } catch (error: any) {
-    console.error('[AI][RANK_OFFERS_CONTROLLER_ERROR]', error.message);
+    console.error('[LOCAL][RANK_OFFERS_CONTROLLER_ERROR]', error.message);
     res.status(500).json({ error: error.message });
   }
 };
@@ -536,7 +446,7 @@ export const generatePostsCalendar = async (req: Request, res: Response) => {
     const result = await aiService.generateMarketingCalendarPosts(brandRules, objectives, days, postsPerDay);
     res.json({ success: true, ideas: result.ideas || [] });
   } catch (error: any) {
-    console.error('Erro ao gerar posts de marketing por IA:', error);
+    console.error('Erro ao preparar modelos de posts:', error);
     res.status(500).json({ error: error.message });
   }
 };
@@ -550,7 +460,7 @@ export const generateMarketingCopywriting = async (req: Request, res: Response) 
     const result = await aiService.generateMarketingCopywriting(topic, tone, ctaGoal, format);
     res.json(result);
   } catch (error: any) {
-    console.error('Erro ao gerar copywriting de marketing por IA:', error);
+    console.error('Erro ao preparar textos de marketing:', error);
     res.status(500).json({ error: error.message });
   }
 };
@@ -564,7 +474,7 @@ export const generateMarketingImage = async (req: Request, res: Response) => {
     const result = await aiService.generateMarketingImage(prompt, referenceUrl);
     res.json(result);
   } catch (error: any) {
-    console.error('Erro ao gerar imagem de marketing por IA:', error);
+    console.error('Não foi possível reutilizar a imagem de marketing:', error);
     res.status(500).json({ error: error.message });
   }
 };
@@ -578,7 +488,7 @@ export const marketingRewrite = async (req: Request, res: Response) => {
     const result = await aiService.marketingRewrite(originalCopy, instruction);
     res.json(result);
   } catch (error: any) {
-    console.error('Erro ao reescrever copywriting por IA:', error);
+    console.error('Erro ao preparar o texto da postagem:', error);
     res.status(500).json({ error: error.message });
   }
 };
@@ -596,7 +506,7 @@ export const analyzeCandidate = async (req: Request, res: Response) => {
     const result = await aiService.analyzeCandidate(candidateData, promptToUse);
     res.json(result);
   } catch (error: any) {
-    console.error('Erro ao analisar candidato por IA:', error);
+    console.error('Erro ao obter dados descritivos do candidato:', error);
     res.status(500).json({ error: error.message });
   }
 };

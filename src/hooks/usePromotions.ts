@@ -1,44 +1,37 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { promotionService, Promotion } from '../services/promotionService';
+import type { Promotion } from '../services/promotionService';
 import { visualHomeService } from '../services/visualHomeService';
 import { categoryService, Category } from '../services/categoryService';
 import { isProductInCategory } from '../utils/categoryUtils';
 import { Product } from '../services/productService';
+import { onSnapshot, collection } from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { isCampaignActive, resolvePriceListCampaign } from '../lib/priceListPromotion';
 
 export function usePromotions() {
-  const [activePromotions, setActivePromotions] = useState<Promotion[]>([]);
+  const [allPromotions, setAllPromotions] = useState<Promotion[]>([]);
+  const [clock, setClock] = useState(() => Date.now());
   const [allCategories, setAllCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [limitedPromoPrices, setLimitedPromoPrices] = useState<Record<string, number>>({});
 
   useEffect(() => {
-    async function loadPromotions() {
+    let disposed = false;
+    const unsubscribe = onSnapshot(collection(db, 'promotions'), snapshot => {
+      if (disposed) return;
+      setAllPromotions(snapshot.docs.map(d => ({ id: d.id, ...d.data() }) as Promotion));
+      setLoading(false);
+    }, err => {
+      console.error('Error subscribing to promotions:', err);
+      if (!disposed) setLoading(false);
+    });
+    const timer = window.setInterval(() => setClock(Date.now()), 60_000);
+    const onFocus = () => setClock(Date.now());
+    window.addEventListener('focus', onFocus);
+    async function loadAdditionalSettings() {
       try {
-        const [all, cats] = await Promise.all([promotionService.getAll(), categoryService.listCategories()]);
-        setAllCategories(cats);
-        const now = new Date();
-        now.setHours(0, 0, 0, 0);
-
-        const filtered = all.filter(p => {
-          if (!p.active) return false;
-          
-          if (p.startDate) {
-            const start = new Date(p.startDate);
-            start.setHours(0, 0, 0, 0);
-            if (now < start) return false;
-          }
-
-          if (p.endDate) {
-            const end = new Date(p.endDate);
-            end.setHours(23, 59, 59, 999);
-            if (now > end) return false;
-          }
-
-          return true;
-        });
-
-        setActivePromotions(filtered);
-
+        const cats = await categoryService.listCategories();
+        if (!disposed) setAllCategories(cats);
         // Fetch visual schedule settings to resolve active 'limited_promo' prices
         try {
           const visualData = await visualHomeService.getFullHomeStructure();
@@ -76,22 +69,28 @@ export function usePromotions() {
               }
             });
           }
-          setLimitedPromoPrices(pricesMap);
+          if (!disposed) setLimitedPromoPrices(pricesMap);
         } catch (vErr) {
           console.warn("Could not load limited_promo structure prices:", vErr);
         }
       } catch (e) {
         console.error("Error loading promotions:", e);
-      } finally {
-        setLoading(false);
       }
     }
 
-    loadPromotions();
+    loadAdditionalSettings();
+    return () => {
+      disposed = true;
+      unsubscribe();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 
-  const calculateProductPrice = useCallback((product: { id: string; categoryId: string; categoryIds?: string[], price: number; promoPrice?: number }) => {
-    const tablePrice = product.price;
+  const activePromotions = useMemo(() => allPromotions.filter(p => isCampaignActive(p, new Date(clock))), [allPromotions, clock]);
+
+  const calculateProductPrice = useCallback((product: { id: string; categoryId: string; categoryIds?: string[], price: number; promoPrice?: number; variantId?: string }) => {
+    const tablePrice = Number(product.price) || 0;
 
     // Check if there is an active custom limited promo price for this product ID
     const customPrice = limitedPromoPrices[product.id];
@@ -104,6 +103,22 @@ export function usePromotions() {
     let appliedPromo: Promotion | null = null;
     let isFreeShipping = false;
 
+    // A campaign has an explicit FINAL selling price. It does not stack with
+    // percentage/fixed discounts or catalog promoPrice.
+    const priceListMatch = resolvePriceListCampaign(activePromotions, product.id, tablePrice, product.variantId);
+    if (priceListMatch) {
+      return {
+        price: priceListMatch.price,
+        originalPrice: tablePrice,
+        promotion: priceListMatch.campaign as Promotion,
+        isFreeShipping: activePromotions.some(p => p.type === 'free_shipping' && (
+          p.scope === 'all' ||
+          (p.scope === 'products' && p.targetIds?.includes(product.id)) ||
+          (p.scope === 'categories' && p.targetIds?.some(catId => isProductInCategory(product as any, catId, allCategories)))
+        ))
+      };
+    }
+
     // 2. Sort by priority
     const sorted = [...activePromotions].sort((a, b) => b.priority - a.priority);
 
@@ -115,6 +130,8 @@ export function usePromotions() {
       if (promo.scope === 'products' && promo.targetIds?.includes(product.id)) inScope = true;
 
       if (!inScope) continue;
+
+      if (promo.type === 'price_list' || promo.type === 'gift_with_purchase') continue;
 
       if (promo.type === 'free_shipping') {
         isFreeShipping = true;

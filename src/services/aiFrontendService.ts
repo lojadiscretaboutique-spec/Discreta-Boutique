@@ -19,7 +19,7 @@ export interface GeneratedCategoryContent {
 
 export const aiFrontendService = {
   /**
-   * Generates product content (descriptions, meta tags, etc.) via backend (OpenAI)
+   * Generates product content (descriptions, meta tags, etc.) via backend local
    */
   async generateProductContent(nome: string, categoria: string | string[], descricao?: string): Promise<GeneratedProductContent> {
     const response = await fetch('/api/ia/gerar-produto', {
@@ -30,14 +30,14 @@ export const aiFrontendService = {
 
     if (!response.ok) {
       const error = await response.json();
-      throw new Error(error.error || 'Falha ao gerar conteúdo do produto com OpenAI');
+      throw new Error(error.error || 'Falha ao gerar conteúdo do produto com regras locais');
     }
 
     return await response.json();
   },
 
   /**
-   * Generates category content via backend (OpenAI)
+   * Generates category content via backend local
    */
   async generateCategoryContent(nome: string, slug?: string, existingDesc?: string): Promise<GeneratedCategoryContent> {
     const response = await fetch('/api/ia/gerar-categoria', {
@@ -48,14 +48,14 @@ export const aiFrontendService = {
 
     if (!response.ok) {
       const error = await response.json();
-      throw new Error(error.error || 'Falha ao gerar conteúdo da categoria com OpenAI');
+      throw new Error(error.error || 'Falha ao gerar conteúdo da categoria com regras locais');
     }
 
     return await response.json();
   },
 
   /**
-   * Enriches product data by generating keywords, synonyms and common search terms via backend (OpenAI)
+   * Enriches product data by generating keywords, synonyms and common search terms via backend local
    */
   async enrichProduct(title: string, description: string): Promise<{keywords: string[], synonyms: string[], searchTerms: string[]}> {
     const response = await fetch('/api/ia/enriquecer-produto', {
@@ -66,14 +66,14 @@ export const aiFrontendService = {
 
     if (!response.ok) {
        const error = await response.json();
-       throw new Error(error.error || 'Falha ao enriquecer produto com OpenAI');
+       throw new Error(error.error || 'Falha ao enriquecer produto com regras locais');
     }
 
     return await response.json();
   },
 
   /**
-   * Generates a semantic embedding for a product or query via backend (OpenAI)
+   * Generates a semantic embedding for a product or query via backend local
    */
   async generateEmbedding(text: string): Promise<number[]> {
     try {
@@ -84,12 +84,12 @@ export const aiFrontendService = {
       });
 
       if (!response.ok) {
-        throw new Error('Falha ao gerar embedding com OpenAI');
+        throw new Error('Falha ao gerar embedding com regras locais');
       }
 
       return await response.json();
     } catch (error) {
-      console.error("Erro ao gerar embedding com OpenAI via Backend:", error);
+      console.error("Erro ao gerar embedding com regras locais via Backend:", error);
       return [];
     }
   },
@@ -132,7 +132,7 @@ export const aiFrontendService = {
   },
 
   /**
-   * Evaluates a candidate using OpenAI based on standard or configurable prompt
+   * Evaluates a candidate using local rules based on standard or configurable prompt
    */
   async analyzeCandidate(candidateData: any, customPrompt?: string): Promise<any> {
     const response = await fetch('/api/ia/analisar-candidato', {

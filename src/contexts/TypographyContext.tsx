@@ -521,6 +521,7 @@ export function TypographyProvider({ children }: { children: ReactNode }) {
         }
       } else {
         setConfig(INITIAL_DEFAULT_TYPOGRAPHY);
+        setIsUsingFallback(false);
       }
       setLoading(false);
     };
@@ -644,7 +645,7 @@ export function TypographyProvider({ children }: { children: ReactNode }) {
       const fontQuery = fontList
         .map(font => {
           const formattedName = font.replace(/ /g, '+');
-          return `family=${formattedName}:wght@300;450;500;600;700;800;900`;
+          return `family=${formattedName}:wght@300;400;500;600;700;800;900`;
         })
         .join('&');
       

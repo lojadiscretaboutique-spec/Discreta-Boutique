@@ -1,4 +1,3 @@
-import OpenAI from 'openai';
 import { db } from '../../lib/firebase.js';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { isValidRequiredValue, DEFAULT_REQUIRED_QUESTIONS_TEXT } from '../../services/candidateService.js';
@@ -245,24 +244,6 @@ function isComplaintMsg(msg: string): boolean {
 }
 
 class InterviewEngineClass {
-  private openai: OpenAI | null = null;
-  private templates: Record<string, InterviewTemplate> = {
-    'Default': DEFAULT_TEMPLATE
-  };
-
-  private getOpenAI(): OpenAI {
-    if (!this.openai) {
-      if (!process.env.OPENAI_API_KEY) {
-        throw new Error('Configuração Ausente: A chave OPENAI_API_KEY não foi configurada no servidor.');
-      }
-      this.openai = new OpenAI({
-        apiKey: process.env.OPENAI_API_KEY
-      });
-    }
-    return this.openai;
-  }
-
-  // Gets or initializes the InterviewState in Firestore
   async getInterviewState(interviewId: string, recruiterSettings?: any): Promise<InterviewState> {
     const docRef = doc(db, 'interviewStates', interviewId);
     try {
@@ -397,7 +378,6 @@ class InterviewEngineClass {
   ): Promise<{ responseText: string; isComplete: boolean; missingFields: string[]; state: InterviewState }> {
     const state = await this.getInterviewState(interviewId, recruiterSettings);
     const template = this.getTemplate();
-    const openai = this.getOpenAI();
 
     // Store previous pending fields to calculate currentField log
     const previousPendingFields = [...(state.pendingFields || [])];
@@ -467,63 +447,8 @@ class InterviewEngineClass {
       }
       state.currentQuestionIndex = idxAfter;
     } else {
-      // Update structured fields incrementally via OpenAI (ALL FIELDS AT ONCE - Rule 7)
-      try {
-        const fieldDescriptions = requiredQuestions
-          .map(f => `- ${f.key}: ${f.label}`)
-          .join('\n');
-
-        const extractionPrompt = `Você é o extrator de dados de recrutamento da Discreta Boutique.
-Sua missão é analisar a última mensagem enviada pelo candidato e atualizar de forma precisa o JSON de dados coletados.
-
-CAMPOS DA ENTREVISTA:
-${fieldDescriptions}
-
-DADOS ESTRUTURADOS ATUAIS (JSON):
-${JSON.stringify(state.structuredData, null, 2)}
-
-ÚLTIMAS MENSAGENS:
-Candidato: "${userMessage}"
-
-INSTRUÇÕES CRÍTICAS DE EXTRAÇÃO DE DISPONIBILIDADE E CAMPOS:
-1. SÓ preencha um campo se o candidato tiver mencionado explicitamente ou respondido de forma inequívoca sobre ele na mensagem.
-2. NUNCA faça deduções ou adivinhe valores ("Sim" ou "Não") para campos de disponibilidade que não foram ditos.
-   Por exemplo:
-   - Se o candidato disser "Tenho disponibilidade de segunda a sexta, das 8h às 18h", você DEVE preencher "disponibilidadeHorarios" com essa resposta, mas NÃO preencha "disponibilidadeSabados", "disponibilidadeDatasEspeciais", "disponibilidadePromocoes" ou "disponibilidadeLiveShop". Deixe esses campos intocados para que a recrutadora pergunte-os depois.
-   - Se o candidato disser "Tenho disponibilidade total todos os dias", preencha "disponibilidadeHorarios" com "total", mas NÃO preencha os demais campos de disponibilidade individual (sábados, datas especiais, promoções, liveshop) a menos que ele mencione-os de forma expressa.
-3. EXTRAÇÃO DE RESPOSTAS COMPOSTAS (Se o candidato responder a múltiplas perguntas de uma vez, extraia todas com precisão):
-   - Se o candidato disser "Trabalho aos sábados e datas especiais sem problemas", você DEVE extrair "disponibilidadeSabados" = "Sim" e "disponibilidadeDatasEspeciais" = "Sim".
-   - Se o candidato disser "Não posso trabalhar aos sábados, mas tenho disponibilidade para promoções e live shop", você DEVE extrair "disponibilidadeSabados" = "Não", "disponibilidadePromocoes" = "Sim" and "disponibilidadeLiveShop" = "Sim".
-   - Certifique-se de marcar corretamente cada um desses campos com base nas palavras explícitas do candidato.
-4. SE o candidato disser que não possui experiência ou que uma pergunta não se aplica (ex: "nunca trabalhei", "não tenho experiência com isso"), preencha o campo correspondente com "Não possui", "N/A" ou equivalente curto.
-5. Se o candidato dizer que nunca trabalhou ou que não tem experiência profissional, você DEVE preencher "experienciaProfissional" como "não possui experiência formal", "ultimaExperiencia" como "não se aplica" e "motivoSaida" como "não se aplica".
-6. Nunca apague ou modifique informações já existentes, a menos que o candidato as tenha corrigido nesta última mensagem.
-
-Retorne obrigatoriamente um objeto JSON com o formato exato abaixo:
-{
-  "structuredData": { ... }
-}`;
-
-        const extractionResponse = await openai.chat.completions.create({
-          model: 'gpt-4o-mini',
-          messages: [
-            { role: 'system', content: 'Você é um analisador e extrator de dados de recrutamento extremamente conciso. Retorne estritamente um objeto JSON.' },
-            { role: 'user', content: extractionPrompt }
-          ],
-          response_format: { type: 'json_object' },
-          temperature: 0.1
-        });
-
-        const extractionResult = JSON.parse(extractionResponse.choices[0].message.content || '{}');
-        if (extractionResult.structuredData) {
-          state.structuredData = {
-            ...state.structuredData,
-            ...extractionResult.structuredData
-          };
-        }
-      } catch (error) {
-        console.error('[INTERVIEW_ENGINE] Incremental extraction failed:', error);
-      }
+      // Extração local: o campo atual é validado pelas regras abaixo.
+      // Não classificar mensagens livremente nem adivinhar respostas de outros campos.
 
       // Check current field validation & simple fallback validations
       let isFieldValid = false;
@@ -580,10 +505,18 @@ Retorne obrigatoriamente um objeto JSON com o formato exato abaixo:
               isFieldValid = true;
             }
           }
-          // Boolean/disponibilidade fields: accept "sim, não, tenho, posso, disponível, sou disponível, consigo, não posso"
+          // Experiências e disponibilidade de horários são respostas descritivas,
+          // não campos exclusivamente sim/não. Guardar o texto livre sem inventar detalhes.
+          else if (
+            (campoAtual.startsWith('experiencia') || campoAtual === 'disponibilidadeHorarios') &&
+            userMessage.trim().length >= 2
+          ) {
+            state.structuredData[campoAtual] = userMessage.trim();
+            isFieldValid = true;
+          }
+          // Perguntas de confirmação aceitam respostas afirmativas ou negativas.
           else if (
             campoAtual.startsWith('disponibilidade') || 
-            campoAtual.startsWith('experiencia') || 
             ['confortoProdutosIntimos', 'facilidadeAprender', 'trabalhoEquipe', 'facilidadeRedesSociais'].includes(campoAtual)
           ) {
             const booleanKeywords = [
@@ -727,102 +660,11 @@ Retorne obrigatoriamente um objeto JSON com o formato exato abaixo:
     const proximoCampoObrigatorio = nextFieldKey || 'Nenhum (Entrevista completa)';
     const perguntaObrigatoriaExata = nextMissingQuestion ? nextMissingQuestion.question : '';
 
-    // Format answered and pending fields for explicit system prompt context
-    const perguntasRespondidas = requiredQuestions
-      .filter(q => isValidRequiredValue(q.key, state.structuredData[q.key]))
-      .map(q => `- ${q.label} (campo: ${q.key}): "${state.structuredData[q.key]}"`)
-      .join('\n') || 'Nenhuma pergunta respondida ainda.';
-
-    const camposPendentesPrompt = requiredQuestions
-      .filter(q => !isValidRequiredValue(q.key, state.structuredData[q.key]))
-      .map(q => `- ${q.label} (campo: ${q.key})`)
-      .join('\n') || 'Nenhum campo pendente.';
-
-    let instrucaoFormulaConforto = '';
-    if (nextFieldKey === 'confortoProdutosIntimos') {
-      instrucaoFormulaConforto = `\n- REQUISITO ABSOLUTO: Ao perguntar sobre "confortoProdutosIntimos", use EXATAMENTE a seguinte formulação profissional:
-  “Você se sente confortável em atuar profissionalmente em uma loja que trabalha com lingerie, produtos íntimos, bem-estar e autoestima, mantendo sempre postura discreta e respeitosa?”`;
-    }
-
-    // 5. CONSTRUCT SYSTEM PROMPT WITH REDUCED BUT COMPLETELY ACCURATE CONTEXT
-    const systemPrompt = `Você é a ${recruiterSettings.recruiterName || 'Aurora'}, recrutadora virtual oficial e amigável da Discreta Boutique.
-O candidato está conversando com você para uma vaga de emprego, e ele NÃO deve perceber em hipótese alguma que existe um sistema dividido em etapas ou preenchimento de formulário por trás. A conversa deve fluir como se fosse com uma humana, de forma empática, profissional, acolhedora e discreta.
-
-DIRETRIZES DO PROMPT PRINCIPAL:
-${recruiterSettings.promptPrincipal}
-
-VAGAS DISPONÍVEIS E REGRAS DE VAGAS:
-${hasJobs ? `O conteúdo abaixo descreve as vagas reais disponíveis no momento:
----
-${availableJobsText}
----
-` : `[NÃO HÁ VAGAS CADASTRADAS NO MOMENTO]`}
-
-ROTEIRO DE PERGUNTAS OBRIGATÓRIAS (requiredQuestionsText):
-${recruiterSettings.requiredQuestionsText || 'Nenhum roteiro cadastrado.'}
-
-CONTEXTO E VARIÁVEIS EXPLICITAS DA ENTREVISTA (FONTES DA VERDADE):
-- etapaAtual: ${state.currentStage}
-- objetivoDaEtapa: ${currentObjective}
-- próxima pergunta obrigatória (campo chave): ${proximoCampoObrigatorio}
-- próxima pergunta obrigatória (pergunta exata): ${perguntaObrigatoriaExata}
-
-DADOS ESTRUTURADOS ATUAIS (structuredData):
-${JSON.stringify(state.structuredData, null, 2)}
-
-PERGUNTAS RESPONDIDAS ATÉ O MOMENTO (FONTES DA VERDADE):
-${perguntasRespondidas}
-
-CAMPOS PENDENTES RESTANTES (CAMPOS_PENDENTES):
-${camposPendentesPrompt}
-
-DIRETRIZ CRÍTICA DE PERGUNTAS SOBRE VAGAS OU SALÁRIOS (REQUISITO 8):
-- Se o candidato perguntar de alguma forma sobre vagas disponíveis, cargos abertos, salários, benefícios, horários ou remuneração da boutique (ou fizer qualquer pergunta sobre vagas/salários), você DEVE responder de forma clara, simpática e objetiva apresentando as informações reais contidas na seção "VAGAS DISPONÍVEIS" acima.
-- Logo em seguida, na mesma mensagem, faça uma transição natural e amigável para retomar o fluxo da entrevista e faça a pergunta correspondente ao próximo campo pendente de forma humana e acolhedora: "${perguntaObrigatoriaExata}".
-
-INSTRUÇÃO DE CONDUÇÃO CRÍTICA (REQUISITOS OBRIGATÓRIOS DO ROTEIRO - REQUISITO 9):
-- O roteiro de perguntas obrigatórias do campo "requiredQuestionsText" manda 100% no fluxo da entrevista. Você é estritamente PROIBIDA de decidir qual pergunta fazer ou de inventar novos assuntos/perguntas.
-- O backend determina 100% a pergunta a ser feita. Você DEVE fazer uma pergunta simpática para obter EXATAMENTE a informação do campo: "${proximoCampoObrigatorio}".
-- Para isso, use estritamente como base a pergunta definida pelo backend: "${perguntaObrigatoriaExata}". Sua única função é humanizar e redigir essa pergunta de forma natural, simpática e profissional.
-- NÃO pergunte sobre nenhum outro campo, não pule para perguntas futuras e não repita perguntas já respondidas. Foque estritamente em humanizar a pergunta exata indicada acima.
-${instrucaoFormulaConforto}
-
-REGRAS DE CONDUTA PROFISSIONAL DA AURORA (REQUISITOS OBRIGATÓRIOS DO SEGMENTO ÍNTIMO):
-1. Se o candidato responder de forma pessoal, íntima ou inadequada ao falar de produtos íntimos:
-   - NUNCA elogie (por exemplo, nunca diga "que bom ouvir isso" ou expresse aprovação de hábitos pessoais).
-   - NUNCA incentive ou comente a vida pessoal do candidato.
-   - Redirecione IMEDIATAMENTE de forma profissional, elegante, polida e estritamente corporativa para o próximo tema.
-   - Exemplo correto de transição e redirecionamento:
-     “Entendi. Para este processo, o ponto mais importante é manter um atendimento profissional, respeitoso e discreto. Seguindo nossa entrevista, [insira aqui a sua pergunta simpática sobre o proximoCampoObrigatorio]”
-2. Nunca valorize nem mencione interesse pessoal ou uso pessoal do candidato em relação a produtos íntimos. O único critério de avaliação e condução deve ser a postura profissional, o respeito absoluto, o sigilo e a discrição corporativa.
-
-INSTRUÇÕES DO MOTOR DE ENTREVISTAS (REGRAS DE CONVENÇÃO):
-- Você NÃO PODE em hipótese alguma finalizar a entrevista enquanto houver campos pendentes!
-- Os seguintes campos de toda a candidatura estão pendentes no momento: ${JSON.stringify(missing.map(key => REQUIRED_KEYS_MAP[key] || key))}
-- Você só deve avançar ou sugerir conclusão se a lista de campos pendentes estiver completamente vazia (camposPendentes vazio).
-- Faça apenas uma pergunta de cada vez para obter as informações de forma empática e natural.
-- Não mencione de forma técnica ou fria os nomes das etapas ou "campos pendentes", converse com empatia humana!
-${validationInstruction ? `\nINSTRUÇÕES DE CORREÇÃO URGENTES:${validationInstruction}` : ''}
-
-MENSAGEM FINAL CONFIGURADA:
-${recruiterSettings.finalMessage}`;
-
-    let responseText = '';
-    try {
-      const chatResponse = await openai.chat.completions.create({
-        model: 'gpt-4o-mini',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          ...lastThreeMessages as any
-        ],
-        temperature: 0.7
-      });
-
-      responseText = chatResponse.choices[0].message.content || '';
-    } catch (chatError: any) {
-      console.error('[INTERVIEW_ENGINE] Response generation failed:', chatError);
-      throw new Error(`Erro de conexão com o motor de entrevistas por IA: ${chatError.message}`);
-    }
+    // Não compilar prompts nem enviar informações de candidatos a provedores externos.
+    // Roteiro de entrevista local, guiado exclusivamente pelas perguntas cadastradas.
+    let responseText = isComplete
+      ? (recruiterSettings.finalMessage || 'Obrigado por concluir sua inscrição. Nossa equipe fará a análise das informações.')
+      : `Obrigado pela resposta. ${perguntaObrigatoriaExata || 'Poderia informar o próximo dado solicitado?'}`;
 
     // 6. BLOCK PREMATURE FINALIZATION (Rule 5)
     // isComplete is already declared above as idx >= requiredQuestions.length
@@ -831,7 +673,7 @@ ${recruiterSettings.finalMessage}`;
       // Log missing required fields (Rule 10)
       console.log(`[INTERVIEW_ENGINE] [CAMPOS_FALTANTES] Candidato: ${state.structuredData.nomeCompleto || 'Sem Nome'} | Campos pendentes (${missing.length}):`, missing);
 
-      // Programmatic filter: Check if OpenAI is trying to ask a prefilled question
+      // Programmatic filter: Check whether the configured template repeats an answered question
       let askedAlreadyAnswered = false;
       const answeredQuestions = requiredQuestions.filter(q => !missing.includes(q.key));
       const responseTextLower = responseText.toLowerCase();

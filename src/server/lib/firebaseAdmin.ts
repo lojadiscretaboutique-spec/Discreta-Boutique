@@ -7,7 +7,14 @@ let adminDb: admin.firestore.Firestore | null = null;
 export function getAdminDb() {
   if (!adminDb) {
     const projectId = firebaseConfig.projectId;
-    const databaseId = firebaseConfig.firestoreDatabaseId || '(default)';
+    const rawDatabaseId = firebaseConfig.firestoreDatabaseId || '(default)';
+    const databaseId = (projectId === 'gen-lang-client-0000764233' && rawDatabaseId !== '(default)')
+      ? '(default)'
+      : rawDatabaseId;
+
+    if (rawDatabaseId !== databaseId) {
+      console.warn(`[FirebaseAdmin] Ignoring non-production databaseId "${rawDatabaseId}" and enforcing "${databaseId}" for ${projectId}.`);
+    }
     
     let adminApp: admin.app.App;
     

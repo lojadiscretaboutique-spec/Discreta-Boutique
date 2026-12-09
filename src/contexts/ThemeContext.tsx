@@ -65,12 +65,20 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setSafe('--highlight-color', theme.highlightColor, theme.primaryColor || '#D32F2F');
 
     // Contrasting text colors
+    const isDarkBackground = (theme.backgroundTextColor || '#ffffff').toLowerCase() === '#ffffff';
+    const textSecondaryColor = isDarkBackground ? '#a0a0a0' : '#4b5563';
+    const borderColor = isDarkBackground ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
+
     setSafe('--primary-color-text', theme.primaryTextColor, '#ffffff');
     setSafe('--secondary-color-text', theme.secondaryTextColor, '#ffffff');
     setSafe('--button-color-text', theme.buttonTextColor, '#ffffff');
+    setSafe('--button-text-color', theme.buttonTextColor, '#ffffff');
     setSafe('--card-color-text', theme.cardTextColor, '#ffffff');
     setSafe('--link-color-text', theme.linkTextColor, '#ffffff');
     setSafe('--highlight-color-text', theme.highlightTextColor, '#ffffff');
+    setSafe('--surface-color', theme.cardColor, '#161616');
+    setSafe('--border-color', borderColor, 'rgba(255, 255, 255, 0.1)');
+    setSafe('--text-secondary-color', textSecondaryColor, '#a0a0a0');
 
     // Map to legacy index.css classes for transparent compatibility
     setSafe('--color-primary', theme.primaryColor, '#D32F2F');

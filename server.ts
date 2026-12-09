@@ -6,6 +6,7 @@ import nodemailer from "nodemailer";
 import crypto from "crypto";
 import { MercadoPagoConfig, Preference } from 'mercadopago';
 import aiRoutes from './src/server/routes/aiRoutes';
+import catalogExportRoutes from './src/server/routes/catalogExportRoutes';
 import { sendWebhook } from './src/server/services/botConversaService';
 import { productCategorizationService } from './src/services/productCategorizationService';
 import { db } from './src/lib/firebase';
@@ -70,6 +71,7 @@ async function startServer() {
 
   // AI Routes
   app.use('/api/ia', aiRoutes);
+  app.use('/api/admin/catalog-export', catalogExportRoutes);
 
   // Recruitment secure server-side file upload proxy (bypasses direct client storage rules issues)
   app.post("/api/recruitment/upload", async (req, res) => {
@@ -2708,7 +2710,7 @@ async function startServer() {
   // Unique session lock for concurrent request protection per Admin user
   const activeGenerations = new Set<string>();
 
-  // Secure OpenAI Blog Content Generation Endpoint
+  // Local Blog Draft Creation Endpoint
   app.post("/api/admin/blog/generate-ai", async (req, res) => {
     let uid = "";
     try {
@@ -2746,7 +2748,7 @@ async function startServer() {
 
       // Concurrent request check (multi-click protection)
       if (activeGenerations.has(uid)) {
-        return res.status(429).json({ error: "Uma geração com Inteligência Artificial já está em execução para sua conta. Por favor, aguarde alguns instantes." });
+        return res.status(429).json({ error: "Um rascunho já está sendo preparado para esta conta." });
       }
       activeGenerations.add(uid);
 
@@ -2772,29 +2774,7 @@ async function startServer() {
           return res.status(400).json({ error: "Os campos Tema, Palavra-chave Principal e Categoria são obrigatórios para a geração." });
         }
 
-        // Fetch configurable daily generation limit or default to 15
-        let maxDaily = 15;
-        const settingsSnap = await adminDb.collection('settings').doc('blog_ai_settings').get();
-        if (settingsSnap.exists) {
-          const limitVal = settingsSnap.data()?.maxDailyGenerations;
-          if (typeof limitVal === 'number' && limitVal > 0) {
-            maxDaily = limitVal;
-          }
-        }
-
-        // Daily usage limit query (since start of calendar day local time)
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
-
-        const dailySnap = await adminDb.collection('blog_ai_generations')
-          .where('createdAt', '>=', startOfDay)
-          .get();
-
-        if (dailySnap.size >= maxDaily) {
-          return res.status(429).json({
-            error: `O limite diário de segurança de ${maxDaily} gerações de conteúdo com IA foi atingido hoje para evitar custos excessivos com a API.`
-          });
-        }
+        // Rascunhos locais não consomem créditos nem possuem limite de provedor.
 
         // Retrieve active catalog products in stock to feed into prompt suggestions
         let catalogProductsList: { id: string; name: string; price: number }[] = [];
@@ -2850,7 +2830,7 @@ async function startServer() {
           tokensEstimated: generatedPayload.tokensEstimated || 0,
           articleId: null,
           status: "pending_review",
-          modelo: process.env.OPENAI_MODEL || "gpt-4o-mini"
+          modelo: 'modelo-local-sem-ia'
         });
 
         res.status(200).json({
@@ -2864,11 +2844,11 @@ async function startServer() {
       }
     } catch (err: any) {
       console.error("[Blog AI Generate Endpoint Error]:", err);
-      res.status(500).json({ error: err.message || "Falha ao gerar postagem via OpenAI." });
+      res.status(500).json({ error: err.message || "Falha ao preparar rascunho local." });
     }
   });
 
-  // Secure OpenAI Blog Cluster AI Planning Endpoint
+  // Local Blog Cluster Planning Endpoint
   app.post("/api/admin/blog/generate-cluster-ai", async (req, res) => {
     try {
       const authHeader = req.headers.authorization;
@@ -2944,7 +2924,7 @@ async function startServer() {
 
     } catch (err: any) {
       console.error("[Blog AI Generate Cluster Endpoint Error]:", err);
-      res.status(500).json({ error: err.message || "Falha ao propor cluster via OpenAI." });
+      res.status(500).json({ error: err.message || "Falha ao preparar sugestão local de cluster." });
     }
   });
 

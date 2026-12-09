@@ -117,12 +117,20 @@ export function StoreLayout() {
     setSafe('--link-color', currentTheme.linkColor, currentTheme.primaryColor || '#D32F2F');
     setSafe('--highlight-color', currentTheme.highlightColor, currentTheme.primaryColor || '#D32F2F');
 
+    const isDarkBg = (currentTheme.backgroundTextColor || '#ffffff').toLowerCase() === '#ffffff';
+    const secText = isDarkBg ? '#a0a0a0' : '#4b5563';
+    const bdrColor = isDarkBg ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
+
     setSafe('--primary-color-text', currentTheme.primaryTextColor, '#ffffff');
     setSafe('--secondary-color-text', currentTheme.secondaryTextColor, '#ffffff');
     setSafe('--button-color-text', currentTheme.buttonTextColor, '#ffffff');
+    setSafe('--button-text-color', currentTheme.buttonTextColor, '#ffffff');
     setSafe('--card-color-text', currentTheme.cardTextColor, '#ffffff');
     setSafe('--link-color-text', currentTheme.linkTextColor, '#ffffff');
     setSafe('--highlight-color-text', currentTheme.highlightTextColor, '#ffffff');
+    setSafe('--surface-color', currentTheme.cardColor, '#161616');
+    setSafe('--border-color', bdrColor, 'rgba(255, 255, 255, 0.1)');
+    setSafe('--text-secondary-color', secText, '#a0a0a0');
 
     // Map to legacy index.css classes for transparent compatibility
     setSafe('--color-primary', currentTheme.primaryColor, '#D32F2F');

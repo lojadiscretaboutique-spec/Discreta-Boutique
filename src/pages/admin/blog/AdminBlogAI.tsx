@@ -151,7 +151,7 @@ export function AdminBlogAI() {
     setLoadingText("Conectando-se ao cérebro de copywriter inteligente...");
 
     const intervals = [
-      "Iniciando servidores OpenAI...",
+      "Preparando estrutura de rascunho...",
       "Estruturando parágrafos elegantes e discretos...",
       "Buscando correspondência de produtos do estoque em Icó-CE...",
       "Formatando blocos estruturados (Fase 2)...",
@@ -201,7 +201,7 @@ export function AdminBlogAI() {
       const data = await res.json();
       
       if (!res.ok || !data.success) {
-        throw new Error(data.error || "Impossível conectar ao serviço operacional OpenAI.");
+        throw new Error(data.error || "Não foi possível preparar o rascunho local.");
       }
 
       const generatedObj = data.post;
@@ -615,7 +615,7 @@ export function AdminBlogAI() {
               type="button"
               className="w-full py-4 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:opacity-90 active:scale-[0.99] text-white font-extrabold uppercase text-xs tracking-widest flex items-center justify-center gap-2.5 shadow-[0_0_20px_rgba(168,85,247,0.3)] transition-all"
             >
-              <Sparkles size={16} className="animate-pulse" /> Redigir Artigo Inteligente com a OpenAI
+              <Sparkles size={16} className="animate-pulse" /> Preparar Rascunho de Artigo (sem IA)
             </button>
           </div>
 
@@ -632,7 +632,7 @@ export function AdminBlogAI() {
             </div>
             
             <p className="text-[10.5px] text-zinc-400 leading-normal">
-              Fixe produtos específicos para instruir a OpenAI a recomendá-los no final do texto em uma grade. Os outros serão auto-sugeridos caso a opção esteja ativa.
+              Selecione os produtos que deverão aparecer na grade ao final do texto. A inclusão é feita conforme a sua seleção.
             </p>
 
             {/* Filter Search */}

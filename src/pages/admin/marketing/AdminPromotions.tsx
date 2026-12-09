@@ -9,22 +9,15 @@ import { collection, getDocs, query, orderBy, onSnapshot, doc, getDoc } from 'fi
 import { db } from '../../../lib/firebase';
 import { useSettings } from '../../../contexts/SettingsContext';
 import { paymentFinanceService } from '../../../services/paymentFinanceService';
+import { PriceListEditor, CampaignCatalogProduct } from './PriceListEditor';
 
 interface Category {
   id: string;
   name: string;
 }
 
-interface Product {
-  id: string;
-  name: string;
-  price: number;
+interface Product extends CampaignCatalogProduct {
   promoPrice?: number;
-  imageUrl?: string;
-  sku?: string;
-  gtin?: string;
-  hasVariations?: boolean;
-  variants?: any[];
 }
 
 const DEFAULT_PAYMENT_METHODS = [
@@ -51,6 +44,7 @@ export function AdminPromotions() {
     active: true,
     type: 'percentage',
     value: 0,
+    priceItems: [],
     scope: 'all',
     targetIds: [],
     priority: 0,
@@ -93,7 +87,7 @@ export function AdminPromotions() {
         const d = doc.data();
         const id = doc.id;
         let variants = d.variants || [];
-        if (d.hasVariations) {
+        if (d.hasVariations || d.hasVariants) {
           try {
             const vSnap = await getDocs(collection(db, `products/${id}/variants`));
             variants = vSnap.docs.map(vd => ({ id: vd.id, ...vd.data() }));
@@ -105,11 +99,17 @@ export function AdminPromotions() {
           id, 
           name: d.name,
           price: d.price || 0,
+          costPrice: d.costPrice,
           promoPrice: d.promoPrice,
           imageUrl: d.imageUrl || (d.images && Array.isArray(d.images) && d.images.length > 0 ? (typeof d.images[0] === 'string' ? d.images[0] : d.images[0]?.url) : '') || '',
           sku: d.sku,
           gtin: d.gtin,
-          hasVariations: d.hasVariations,
+          hasVariations: !!(d.hasVariations || d.hasVariants),
+          barcode: d.barcode || d.codigoBarras || d.ean,
+          internalCode: d.internalCode,
+          description: d.fullDescription || d.shortDescription || d.description,
+          active: d.active,
+          stock: d.stock,
           variants
         };
       }));
@@ -145,9 +145,40 @@ export function AdminPromotions() {
       return;
     }
 
-    if (editPromotion.type !== 'gift_with_purchase' && editPromotion.type !== 'free_shipping' && (editPromotion.value === undefined || editPromotion.value === null)) {
+    if (editPromotion.type !== 'price_list' && editPromotion.type !== 'gift_with_purchase' && editPromotion.type !== 'free_shipping' && (editPromotion.value === undefined || editPromotion.value === null)) {
       toast("Defina o valor do desconto", "warning");
       return;
+    }
+
+    if (editPromotion.startDate && editPromotion.endDate && editPromotion.startDate > editPromotion.endDate) {
+      toast('A data final não pode ser anterior à data inicial.', 'warning');
+      return;
+    }
+    if (editPromotion.type === 'price_list') {
+      if (!editPromotion.startDate || !editPromotion.endDate) {
+        toast('Informe a data de início e de término da campanha.', 'warning');
+        return;
+      }
+      if (!editPromotion.priceItems?.length) {
+        toast('Adicione pelo menos um produto com preço promocional.', 'warning');
+        return;
+      }
+      const entries = editPromotion.priceItems;
+      const keys = new Set(entries.map(i => `${i.productId}::${i.variantId || ''}`));
+      if (keys.size !== entries.length) {
+        toast('Há produtos duplicados na lista da campanha.', 'warning');
+        return;
+      }
+      for (const item of entries) {
+        const product = products.find(p => p.id === item.productId);
+        const variant = item.variantId ? product?.variants?.find(v => v.id === item.variantId) : null;
+        const listPrice = Number(variant?.price ?? variant?.variantPrice ?? product?.price);
+        if (!product || (item.variantId && !variant) || !Number.isFinite(listPrice) || listPrice <= 0 ||
+            !Number.isFinite(Number(item.salePrice)) || Number(item.salePrice) <= 0 || Number(item.salePrice) >= listPrice) {
+          toast(`Confira o preço do item ${product?.name || item.productId}: deve ser maior que zero e inferior ao preço normal.`, 'warning');
+          return;
+        }
+      }
     }
 
     try {
@@ -163,16 +194,21 @@ export function AdminPromotions() {
 
       const promotionPayload = JSON.parse(JSON.stringify({
         ...editPromotion,
+        ...(editPromotion.type === 'price_list' ? {
+          scope: 'products',
+          value: 0,
+          targetIds: Array.from(new Set(editPromotion.priceItems?.map(item => item.productId) || []))
+        } : {}),
         allowedPaymentMethodIds: allowedIds,
         allowedPaymentMethodSnapshots: snapshots
       }));
 
       if (promotionPayload.id) {
-        await promotionService.update(promotionPayload.id, promotionPayload);
-        toast("Promoção atualizada com sucesso", "success");
+        const cacheUpdated = await promotionService.update(promotionPayload.id, promotionPayload);
+        toast(cacheUpdated ? 'Promoção atualizada com sucesso' : 'Promoção salva, mas o cache da vitrine não foi atualizado. Tente regenerá-lo no Visual Home.', cacheUpdated ? 'success' : 'warning');
       } else {
-        await promotionService.create(promotionPayload as Omit<Promotion, 'id' | 'createdAt' | 'updatedAt'>);
-        toast("Promoção criada com sucesso", "success");
+        const result = await promotionService.create(promotionPayload as Omit<Promotion, 'id' | 'createdAt' | 'updatedAt'>);
+        toast(result.homeCacheUpdated ? 'Promoção criada com sucesso' : 'Promoção criada, mas a vitrine precisa ser regenerada no Visual Home.', result.homeCacheUpdated ? 'success' : 'warning');
       }
       setIsModalOpen(false);
     } catch (e) {
@@ -184,8 +220,8 @@ export function AdminPromotions() {
   const handleDelete = async (id: string) => {
     if (!confirm("Deseja realmente excluir esta promoção?")) return;
     try {
-      await promotionService.delete(id);
-      toast("Promoção excluída", "success");
+      const cacheUpdated = await promotionService.delete(id);
+      toast(cacheUpdated ? 'Promoção excluída' : 'Promoção excluída, mas o cache da vitrine precisa ser regenerado no Visual Home.', cacheUpdated ? 'success' : 'warning');
     } catch (e) {
       console.error(e);
       toast("Erro ao excluir", "error");
@@ -309,6 +345,7 @@ export function AdminPromotions() {
               active: true,
               type: 'percentage',
               value: 0,
+              priceItems: [],
               scope: 'all',
               targetIds: [],
               priority: 0,
@@ -348,6 +385,7 @@ export function AdminPromotions() {
                     active: true,
                     type: 'percentage',
                     value: 0,
+                    priceItems: [],
                     scope: 'all',
                     targetIds: [],
                     priority: 0,
@@ -379,11 +417,13 @@ export function AdminPromotions() {
               <div className="flex items-start gap-4 mb-4 pr-16 md:pr-0">
                 <div className={`p-3 rounded-2xl shrink-0 ${
                   promo.type === 'percentage' ? 'bg-blue-500/10 text-blue-500' :
-                  promo.type === 'fixed' ? 'bg-green-500/10 text-green-500' : 
+                  promo.type === 'fixed' ? 'bg-green-500/10 text-green-500' :
+                  promo.type === 'price_list' ? 'bg-red-500/10 text-red-500' : 
                   promo.type === 'gift_with_purchase' ? 'bg-purple-500/10 text-purple-500' : 'bg-orange-500/10 text-orange-500'
                 }`}>
                   {promo.type === 'percentage' && <Percent size={24} />}
                   {promo.type === 'fixed' && <DollarSign size={24} />}
+                  {promo.type === 'price_list' && <Tag size={24} />}
                   {promo.type === 'free_shipping' && <Truck size={24} />}
                   {promo.type === 'gift_with_purchase' && <Gift size={24} />}
                 </div>
@@ -406,6 +446,7 @@ export function AdminPromotions() {
                   <span className="font-black text-white text-right">
                     {promo.type === 'percentage' && `${promo.value}% de desconto`}
                     {promo.type === 'fixed' && `${formatCurrency(promo.value)} de desconto`}
+                    {promo.type === 'price_list' && `PREÇO POR ITEM (${promo.priceItems?.length || 0})`}
                     {promo.type === 'free_shipping' && `FRETE GRÁTIS`}
                     {promo.type === 'gift_with_purchase' && `MIMOS (${promo.tiers?.length || 0} faixas)`}
                   </span>
@@ -442,7 +483,7 @@ export function AdminPromotions() {
                 {promo.endDate && (
                   <div className="flex justify-between items-center text-sm gap-2">
                     <span className="text-slate-500 font-bold uppercase text-[10px] shrink-0">Expira em:</span>
-                    <span className="font-bold text-red-500 text-[10px] text-right">{new Date(promo.endDate).toLocaleDateString()}</span>
+                    <span className="font-bold text-red-500 text-[10px] text-right">{promo.endDate.split('-').reverse().join('/')}</span>
                   </div>
                 )}
               </div>
@@ -493,17 +534,18 @@ export function AdminPromotions() {
                   <label className="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Tipo de Benefício</label>
                   <select 
                     value={editPromotion.type ?? 'percentage'} 
-                    onChange={e => setEditPromotion({...editPromotion, type: e.target.value as any, tiers: e.target.value === 'gift_with_purchase' ? [{ id: 'default', minSubtotal: 0, giftProducts: [] }] : []})}
+                    onChange={e => setEditPromotion({...editPromotion, type: e.target.value as any, scope: e.target.value === 'price_list' ? 'products' : editPromotion.scope, tiers: e.target.value === 'gift_with_purchase' ? [{ id: 'default', minSubtotal: 0, giftProducts: [] }] : []})}
                     className="w-full h-11 sm:h-12 rounded-xl font-bold uppercase text-xs sm:text-sm border border-white/10 bg-black/20 px-4 focus:ring-2 ring-red-600 outline-none"
                   >
                     <option value="percentage">Porcentagem (%)</option>
-                    <option value="fixed">Valor Fixo (R$)</option>
+                    <option value="fixed">Desconto em Valor Fixo (R$)</option>
+                    <option value="price_list">Preço Final por Produto (Black Friday)</option>
                     <option value="free_shipping">Frete Grátis</option>
                     <option value="gift_with_purchase">Mimos por Compra (Brindes)</option>
                   </select>
                 </div>
 
-                {editPromotion.type !== 'free_shipping' && editPromotion.type !== 'gift_with_purchase' && (
+                {editPromotion.type !== 'price_list' && editPromotion.type !== 'free_shipping' && editPromotion.type !== 'gift_with_purchase' && (
                   <div>
                     <label className="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Valor do Desconto</label>
                       <Input 
@@ -516,7 +558,7 @@ export function AdminPromotions() {
                   </div>
                 )}
 
-                {editPromotion.type !== 'gift_with_purchase' && (
+                {editPromotion.type !== 'gift_with_purchase' && editPromotion.type !== 'price_list' && (
                   <div>
                     <label className="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Abrangência (Escopo)</label>
                     <select 
@@ -543,6 +585,14 @@ export function AdminPromotions() {
                   <p className="text-[9px] text-zinc-500 mt-1 font-bold">Promoções com maior prioridade são aplicadas primeiro.</p>
                 </div>
               </div>
+
+              {editPromotion.type === 'price_list' && (
+                <PriceListEditor
+                  products={products}
+                  items={editPromotion.priceItems || []}
+                  onChange={items => setEditPromotion(prev => ({...prev, priceItems: items, targetIds: Array.from(new Set(items.map(i => i.productId))) }))}
+                />
+              )}
 
               {/* Gift With Purchase Tiers Section */}
               {editPromotion.type === 'gift_with_purchase' && (
@@ -659,7 +709,7 @@ export function AdminPromotions() {
               )}
 
               {/* Scope Selection Area (Old style - repurposed for non-gift) */}
-              {editPromotion.type !== 'gift_with_purchase' && editPromotion.scope === 'categories' && (
+              {editPromotion.type !== 'gift_with_purchase' && editPromotion.type !== 'price_list' && editPromotion.scope === 'categories' && (
                 <div className="p-4 sm:p-6 bg-black/40 rounded-3xl border border-white/5">
                   <h4 className="text-[10px] font-black uppercase tracking-widest mb-4">Selecionar Categorias</h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
@@ -681,7 +731,7 @@ export function AdminPromotions() {
                 </div>
               )}
 
-              {editPromotion.type !== 'gift_with_purchase' && editPromotion.scope === 'products' && (
+              {editPromotion.type !== 'gift_with_purchase' && editPromotion.type !== 'price_list' && editPromotion.scope === 'products' && (
                 <div className="p-4 sm:p-6 bg-black/40 rounded-3xl border border-white/5 space-y-4">
                   <div className="flex justify-between items-center gap-4">
                     <h4 className="text-[10px] font-black uppercase tracking-widest">Selecionar Produtos</h4>
@@ -738,7 +788,7 @@ export function AdminPromotions() {
                   />
                 </div>
                 
-                {editPromotion.type !== 'gift_with_purchase' && (
+                {editPromotion.type !== 'gift_with_purchase' && editPromotion.type !== 'price_list' && (
                   <div className="sm:col-span-2">
                     <label className="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Valor Mínimo para Ativar (R$)</label>
                     <Input 

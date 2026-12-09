@@ -96,7 +96,7 @@ export class InstagramPublisherService {
           mediaId = await this.graphService.publishSingleImage(creds, sortedImages[0], fullCaption, false);
         }
       } else if (post.tipo === 'reels') {
-        // Meta Graph API Content Publishing lets you publish videos as Reels, but for static images DALL-E generates images.
+        // Meta Graph API Content Publishing lets you publish videos as Reels, and static posts use previously uploaded images.
         // If a Reels is an image, we handle it gracefully here by publishing it as a photo with the Reels caption.
         // Note: Graph API supports only true video URL for Video Reels, but we build resilient integration for images too!
         console.log('[InstagramPublisher] Publicando REELS/Vídeo ou imagem correspondente...');

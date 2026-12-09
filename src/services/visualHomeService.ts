@@ -76,8 +76,8 @@ export const STANDARD_SECTIONS_DEFAULTS: Record<string, { title: string; subtitl
   destaques: { title: 'Destaques', subtitle: 'Os preferidos que você precisa conhecer', emoji: '💎', source: 'auto' },
   maisVendidos: { title: 'Mais Vendidos', subtitle: 'Os queridinhos que estão esgotando', emoji: '❤️', source: 'best_seller' },
   emAlta: { title: 'Em Alta', subtitle: 'Atraindo todos os olhares esta semana', emoji: '🔥', source: 'views' },
-  ia_exclusivos: { title: 'Exclusividade Ofertas Imperdíveis (IA)', subtitle: 'Sugestões de inteligência para o seu desejo', emoji: '🤖', source: 'ai_recs' },
-  recomendados: { title: 'Recomendados', subtitle: 'Perfeito para o seu estilo e descoberta', emoji: '✨', source: 'random' },
+  ia_exclusivos: { title: 'Ofertas Imperdíveis', subtitle: 'Ofertas selecionadas pelas regras da loja', emoji: '✨', source: 'promo' },
+  recomendados: { title: 'Recomendados', subtitle: 'Perfeito para o seu estilo e descoberta', emoji: '✨', source: 'auto' },
 };
 
 export const visualHomeService = {
@@ -176,7 +176,13 @@ export const visualHomeService = {
 
       const settingsMap: Record<string, VisualHomeSettings> = {};
       settingsSnap.docs.forEach(d => {
-        settingsMap[d.id] = { id: d.id, ...d.data() } as VisualHomeSettings;
+        const saved = { id: d.id, ...d.data() } as VisualHomeSettings;
+        // Migração visual e não destrutiva do título antigo do módulo de ofertas.
+        if (d.id === 'ia_exclusivos' && saved.title === 'Exclusividade Ofertas Imperdíveis (IA)') {
+          saved.title = 'Ofertas Imperdíveis';
+          saved.subtitle = 'Ofertas selecionadas pelas regras da loja';
+        }
+        settingsMap[d.id] = saved;
       });
 
       const layoutsMap: Record<string, VisualHomeLayout> = {};

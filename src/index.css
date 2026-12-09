@@ -10,9 +10,23 @@
 
 :root {
   --color-primary: #D32F2F;
-  --color-primary-glow: rgba(211, 47, 47, 0.4);
-  
-  /* Light Mode (Default) */
+  --color-primary-glow: rgba(211, 47, 47, 0.25);
+
+  /* Storefront fallback variables */
+  --primary-color: #D32F2F;
+  --secondary-color: #0A0A0A;
+  --background-color: #0A0A0A;
+  --surface-color: #161616;
+  --card-color: #161616;
+  --border-color: rgba(255, 255, 255, 0.1);
+  --text-color: #FFFFFF;
+  --text-secondary-color: #A0A0A0;
+  --button-color: #D32F2F;
+  --button-text-color: #FFFFFF;
+  --button-color-text: #FFFFFF;
+  --highlight-color: #D32F2F;
+
+  /* Light Mode (Default for Admin) */
   --color-bg: #F8FAFC;
   --color-surface: #FFFFFF;
   --color-surface-light: #F1F5F9;
@@ -31,243 +45,174 @@
   --color-border-main: #333333;
 }
 
+/* Base defaults inside @layer base so Tailwind v4 @layer utilities always work properly */
+@layer base {
+  @media screen {
+    * {
+      border-color: var(--color-border-main);
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--color-bg);
+      color: var(--color-text-main);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    button, a {
+      transition: color 0.2s ease-in-out, background-color 0.2s ease-in-out, border-color 0.2s ease-in-out, opacity 0.2s ease-in-out, transform 0.2s ease-in-out;
+    }
+  }
+}
+
 @media screen {
-  * {
-    border-color: var(--color-border-main);
-  }
-
-  body {
-    font-family: var(--font-sans);
-    background-color: var(--color-bg) !important;
-    color: var(--color-text-main) !important;
-    -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
-  }
-
-    /* Backgrounds & Surfaces */
-  .dark .bg-white, 
-  .dark .bg-slate-900, 
-  .dark .bg-slate-950, 
-  .dark .bg-black {
+  /* ==========================================
+     LEGACY ADMIN THEME OVERRIDES (EXCLUDING STOREFRONT)
+     ========================================== */
+  .dark:not(.storefront-theme-container) .bg-white,
+  .dark:not(.storefront-theme-container) .bg-slate-900,
+  .dark:not(.storefront-theme-container) .bg-slate-950,
+  .dark:not(.storefront-theme-container) .bg-black {
     background-color: var(--color-surface) !important;
   }
-  .dark .bg-gray-100,
-  .dark .bg-gray-50, 
-  .dark .bg-slate-50 {
+  .dark:not(.storefront-theme-container) .bg-gray-100,
+  .dark:not(.storefront-theme-container) .bg-gray-50,
+  .dark:not(.storefront-theme-container) .bg-slate-50 {
     background-color: var(--color-bg) !important;
   }
-  .dark .bg-slate-100, 
-  .dark .bg-slate-200,
-  .dark .bg-red-50,
-  .dark .bg-green-50,
-  .dark .bg-blue-50,
-  .dark .bg-purple-50,
-  .dark .bg-orange-50,
-  .dark .bg-yellow-50 {
+  .dark:not(.storefront-theme-container) .bg-slate-100,
+  .dark:not(.storefront-theme-container) .bg-slate-200,
+  .dark:not(.storefront-theme-container) .bg-red-50,
+  .dark:not(.storefront-theme-container) .bg-green-50,
+  .dark:not(.storefront-theme-container) .bg-blue-50,
+  .dark:not(.storefront-theme-container) .bg-purple-50,
+  .dark:not(.storefront-theme-container) .bg-orange-50,
+  .dark:not(.storefront-theme-container) .bg-yellow-50 {
     background-color: var(--color-surface-light) !important;
     color: var(--color-text-main) !important;
   }
 
-  .dark .bg-green-100,
-  .dark .bg-blue-100,
-  .dark .bg-purple-100,
-  .dark .bg-orange-100 {
+  .dark:not(.storefront-theme-container) .bg-green-100,
+  .dark:not(.storefront-theme-container) .bg-blue-100,
+  .dark:not(.storefront-theme-container) .bg-purple-100,
+  .dark:not(.storefront-theme-container) .bg-orange-100 {
     background-color: rgba(255, 255, 255, 0.1) !important;
     color: var(--color-text-main) !important;
   }
 
-  /* Light Mode Specific Overrides for better contrast */
-  :root:not(.dark) .bg-white {
-    background-color: #FFFFFF !important;
+  /* Light Mode Specific Overrides for Admin */
+  :root:not(.dark) :not(.storefront-theme-container) .bg-white {
+    background-color: #FFFFFF;
   }
-  :root:not(.dark) .bg-slate-50, 
-  :root:not(.dark) .bg-gray-50 {
-    background-color: #F8FAFC !important;
+  :root:not(.dark) :not(.storefront-theme-container) .bg-slate-50,
+  :root:not(.dark) :not(.storefront-theme-container) .bg-gray-50 {
+    background-color: #F8FAFC;
   }
-  :root:not(.dark) .bg-slate-100 {
-    background-color: #F1F5F9 !important;
+  :root:not(.dark) :not(.storefront-theme-container) .bg-slate-100 {
+    background-color: #F1F5F9;
   }
-  
-  /* Smart Inverse Mapping for Light Mode */
-  :root:not(.dark) .bg-slate-900,
-  :root:not(.dark) .bg-slate-950,
-  :root:not(.dark) .bg-slate-800 {
+
+  /* Smart Inverse Mapping for Light Mode Admin */
+  :root:not(.dark) .bg-slate-900:not(.storefront-theme-container *),
+  :root:not(.dark) .bg-slate-950:not(.storefront-theme-container *),
+  :root:not(.dark) .bg-slate-800:not(.storefront-theme-container *) {
     background-color: #FFFFFF !important;
     color: #0F172A !important;
     border-color: #E2E8F0 !important;
   }
 
-  /* Handle children of inverted backgrounds */
-  :root:not(.dark) .bg-slate-900 .text-white,
-  :root:not(.dark) .bg-slate-950 .text-white,
-  :root:not(.dark) .bg-slate-800 .text-white,
-  :root:not(.dark) .bg-slate-900 .text-slate-100,
-  :root:not(.dark) .bg-slate-950 .text-slate-100,
-  :root:not(.dark) .bg-slate-800 .text-slate-100 {
+  :root:not(.dark) .bg-slate-900:not(.storefront-theme-container *) .text-white,
+  :root:not(.dark) .bg-slate-950:not(.storefront-theme-container *) .text-white,
+  :root:not(.dark) .bg-slate-800:not(.storefront-theme-container *) .text-white,
+  :root:not(.dark) .bg-slate-900:not(.storefront-theme-container *) .text-slate-100,
+  :root:not(.dark) .bg-slate-950:not(.storefront-theme-container *) .text-slate-100,
+  :root:not(.dark) .bg-slate-800:not(.storefront-theme-container *) .text-slate-100 {
     color: #0F172A !important;
   }
-  
-  :root:not(.dark) .bg-slate-900 .text-slate-400,
-  :root:not(.dark) .bg-slate-950 .text-slate-400,
-  :root:not(.dark) .bg-slate-800 .text-slate-400 {
+
+  :root:not(.dark) .bg-slate-900:not(.storefront-theme-container *) .text-slate-400,
+  :root:not(.dark) .bg-slate-950:not(.storefront-theme-container *) .text-slate-400,
+  :root:not(.dark) .bg-slate-800:not(.storefront-theme-container *) .text-slate-400 {
     color: #64748B !important;
   }
 
-  /* Texts */
-  .dark .text-slate-900, 
-  .dark .text-slate-800, 
-  .dark .text-slate-700, 
-  .dark .text-black,
-  .dark .text-red-950,
-  .dark .text-slate-600 {
+  /* Admin Dark Mode Texts */
+  .dark:not(.storefront-theme-container) .text-slate-900,
+  .dark:not(.storefront-theme-container) .text-slate-800,
+  .dark:not(.storefront-theme-container) .text-slate-700,
+  .dark:not(.storefront-theme-container) .text-black,
+  .dark:not(.storefront-theme-container) .text-red-950,
+  .dark:not(.storefront-theme-container) .text-slate-600 {
     color: var(--color-text-main) !important;
   }
-  .dark .text-slate-500, 
-  .dark .text-slate-400, 
-  .dark .text-gray-400,
-  .dark .text-red-900 {
+  .dark:not(.storefront-theme-container) .text-slate-500,
+  .dark:not(.storefront-theme-container) .text-slate-400,
+  .dark:not(.storefront-theme-container) .text-gray-400,
+  .dark:not(.storefront-theme-container) .text-red-900 {
     color: var(--color-text-dim) !important;
   }
-  
-  /* Light mode text contrast enhancement */
-  :root:not(.dark) .text-slate-500,
-  :root:not(.dark) .text-gray-500 {
-    color: #334155 !important; 
+
+  /* Admin Light Mode Texts */
+  :root:not(.dark) .text-slate-500:not(.storefront-theme-container *),
+  :root:not(.dark) .text-gray-500:not(.storefront-theme-container *) {
+    color: #334155 !important;
   }
-  :root:not(.dark) .text-slate-400,
-  :root:not(.dark) .text-gray-400 {
+  :root:not(.dark) .text-slate-400:not(.storefront-theme-container *),
+  :root:not(.dark) .text-gray-400:not(.storefront-theme-container *) {
     color: #475569 !important;
   }
-  :root:not(.dark) .text-slate-100,
-  :root:not(.dark) .text-slate-50 {
+  :root:not(.dark) .text-slate-100:not(.storefront-theme-container *),
+  :root:not(.dark) .text-slate-50:not(.storefront-theme-container *) {
     color: #0F172A !important;
   }
-  :root:not(.dark) .text-white {
-    /* Only override text-white if it's likely being used for contrast on a dark bg that is now light */
-    /* Handled by the bg mapping above mostly, but adding a specific one for spans/labels */
-  }
 
-  /* Borders */
-  .dark .border-slate-200, 
-  .dark .border-slate-300, 
-  .dark .border-slate-100, 
-  .dark .border-slate-800, 
-  .dark .border-gray-800, 
-  .dark .border-red-100 {
+  /* Admin Borders */
+  .dark:not(.storefront-theme-container) .border-slate-200,
+  .dark:not(.storefront-theme-container) .border-slate-300,
+  .dark:not(.storefront-theme-container) .border-slate-100,
+  .dark:not(.storefront-theme-container) .border-slate-800,
+  .dark:not(.storefront-theme-container) .border-gray-800,
+  .dark:not(.storefront-theme-container) .border-red-100 {
     border-color: var(--color-border-main) !important;
   }
 
-  :root:not(.dark) .border-slate-100,
-  :root:not(.dark) .border-slate-200,
-  :root:not(.dark) .border-slate-700,
-  :root:not(.dark) .border-slate-800 {
+  :root:not(.dark) .border-slate-100:not(.storefront-theme-container *),
+  :root:not(.dark) .border-slate-200:not(.storefront-theme-container *),
+  :root:not(.dark) .border-slate-700:not(.storefront-theme-container *),
+  :root:not(.dark) .border-slate-800:not(.storefront-theme-container *) {
     border-color: #E2E8F0 !important;
   }
 
-  /* Primary Color Matches */
-  .bg-red-600, 
-  .bg-red-700, 
-  .bg-[#25D366] {
-    background-color: var(--color-primary) !important;
-    color: #FFFFFF !important;
-    box-shadow: 0 8px 16px var(--color-primary-glow) !important;
-    border: none !important;
-  }
-  .text-red-600, 
-  .text-red-500 {
-    color: var(--color-primary) !important;
-  }
-  .border-red-600, 
-  .border-red-500 {
-    border-color: var(--color-primary) !important;
+  /* Admin Inputs & Sidebar */
+  aside:not(.storefront-theme-container *) {
+    background-color: var(--color-surface);
+    border-right: 1px solid var(--color-border-main);
   }
 
-  /* Hover effects */
-  .hover\:bg-slate-100:hover, 
-  .hover\:bg-slate-50:hover,
-  .hover\:bg-slate-800:hover,
-  .hover\:bg-gray-900:hover {
-    background-color: var(--color-surface-light) !important;
-    color: var(--color-text-main) !important;
+  input:not(.storefront-theme-container *),
+  textarea:not(.storefront-theme-container *),
+  select:not(.storefront-theme-container *) {
+    background-color: var(--color-surface);
+    color: var(--color-text-main);
+    border-color: var(--color-border-main);
   }
-  .hover\:text-slate-900:hover,
-  .hover\:text-white:hover {
-    color: var(--color-text-main) !important;
-  }
-
-  /* The gradient banner from the design */
-  .bg-red-950 {
-    background: linear-gradient(135deg, #1a0000 0%, #000000 100%) !important;
-    border: 1px solid var(--color-primary) !important;
-    border-radius: 16px !important;
-    position: relative;
-    overflow: hidden;
-    margin: 16px 24px;
-  }
-  .bg-red-950::after {
-    content: '';
-    position: absolute;
-    right: -50px;
-    top: -50px;
-    width: 200px;
-    height: 200px;
-    background: var(--color-primary);
-    filter: blur(80px);
-    opacity: 0.3;
-    pointer-events: none;
-  }
-
-  /* Product Cards */
-  .group {
-    background-color: var(--color-surface) !important;
-    border-radius: 12px !important;
-    border: 1px solid var(--color-border-main) !important;
-  }
-  .group:hover {
-    box-shadow: 0 4px 12px var(--color-primary-glow) !important;
-    border-color: var(--color-primary) !important;
-  }
-  .group .aspect-\[3\/4\] {
-    background-color: #252525 !important;
-    border-radius: 8px 8px 0 0 !important;
-  }
-
-  /* Header & Sidebar alignment to theme */
-  header {
-    background-color: var(--color-bg) !important;
-    border-bottom: 1px solid var(--color-border-main) !important;
-  }
-
-  aside {
-    background-color: var(--color-surface) !important;
-    border-right: 1px solid var(--color-border-main) !important;
-  }
-
-  /* Interactive elements */
-  button, a {
-    transition: all 0.2s ease-in-out;
-  }
-
-  /* Inputs */
-  input, textarea, select {
-    background-color: var(--color-surface) !important;
-    color: var(--color-text-main) !important;
-    border: 1px solid var(--color-border-main) !important;
-  }
-  input:focus, textarea:focus, select:focus {
-    border-color: var(--color-primary) !important;
-    outline: none !important;
-    box-shadow: 0 0 8px var(--color-primary-glow) !important;
+  input:not(.storefront-theme-container *):focus,
+  textarea:not(.storefront-theme-container *):focus,
+  select:not(.storefront-theme-container *):focus {
+    border-color: var(--color-primary);
+    outline: none;
+    box-shadow: 0 0 8px var(--color-primary-glow);
   }
 
   ::-webkit-scrollbar {
     width: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: var(--color-bg);
+    background: var(--background-color, #0A0A0A);
   }
   ::-webkit-scrollbar-thumb {
-    background: var(--color-border-main);
+    background: var(--border-color, #333333);
     border-radius: 4px;
   }
 
@@ -283,137 +228,114 @@
      EXCLUSIVO ÁREA DO CLIENTE / STOREFRONT THEME
      ========================================== */
   .storefront-theme-container {
-    background-color: var(--background-color) !important;
-    color: var(--text-color) !important;
+    background-color: var(--background-color, #0A0A0A) !important;
+    color: var(--text-color, #FFFFFF) !important;
     min-height: 100vh;
   }
 
-  /* Force background changes for core storefront elements */
-  .storefront-theme-container,
+  /* Core storefront page backgrounds */
   .storefront-theme-container main,
-  .storefront-theme-container .bg-black,
+  .storefront-theme-container .bg-black {
+    background-color: var(--background-color, #0A0A0A) !important;
+    color: var(--text-color, #FFFFFF);
+  }
+
+  /* Storefront surfaces and cards */
+  .storefront-theme-container .storefront-card,
   .storefront-theme-container .bg-zinc-950,
   .storefront-theme-container .bg-zinc-900,
-  .storefront-theme-container .bg-neutral-900,
   .storefront-theme-container .bg-neutral-950,
-  .storefront-theme-container .bg-neutral-800,
-  .storefront-theme-container .bg-zinc-800,
-  .storefront-theme-container .bg-zinc-950\/50,
-  .storefront-theme-container .bg-zinc-900\/50 {
-    background-color: var(--background-color) !important;
-    color: var(--text-color) !important;
+  .storefront-theme-container .bg-neutral-900,
+  .storefront-theme-container .bg-stone-900 {
+    background-color: var(--card-color, #161616) !important;
+    color: var(--text-color, #FFFFFF);
   }
 
-  /* Storefront Header & Footer Wrapper */
+  /* Storefront Header & Footer */
   .storefront-theme-container header,
-  .storefront-theme-container header.bg-black,
-  .storefront-theme-container .bg-black.fixed,
-  .storefront-theme-container footer,
-  .storefront-theme-container footer.bg-zinc-950 {
-    background-color: var(--surface-color, var(--card-color)) !important;
-    border-color: var(--border-color) !important;
-    color: var(--text-color) !important;
+  .storefront-theme-container footer {
+    background-color: var(--surface-color, var(--card-color, #161616)) !important;
+    border-color: var(--border-color, rgba(255, 255, 255, 0.1)) !important;
+    color: var(--text-color, #FFFFFF);
   }
 
-  /* Specific overriding of headers/footers to solve hardcoded colors */
-  .storefront-theme-container header *,
-  .storefront-theme-container footer * {
-    border-color: var(--border-color) !important;
-  }
-
-  /* Cards inside storefront */
-  .storefront-theme-container .group,
-  .storefront-theme-container .storefront-card,
-  .storefront-theme-container .bg-zinc-900\/50,
-  .storefront-theme-container .bg-zinc-900,
-  .storefront-theme-container .bg-stone-900,
-  .storefront-theme-container .bg-zinc-950 {
-    background-color: var(--card-color) !important;
-    border-color: var(--border-color) !important;
-    color: var(--text-color) !important;
-  }
-
-  /* Product catalog page elements & filter buttons */
-  .storefront-theme-container .storefront-card *,
-  .storefront-theme-container .group *,
-  .storefront-theme-container footer a {
-    color: var(--text-color);
-  }
-
-  /* Interactive Secondary & Tertiary text */
+  /* Secondary & muted text */
   .storefront-theme-container .text-zinc-400,
   .storefront-theme-container .text-zinc-500,
   .storefront-theme-container .text-slate-400,
   .storefront-theme-container .text-slate-500,
   .storefront-theme-container .text-neutral-400,
-  .storefront-theme-container .text-neutral-500,
-  .storefront-theme-container footer p {
-    color: var(--text-secondary-color) !important;
+  .storefront-theme-container .text-neutral-500 {
+    color: var(--text-secondary-color, #A0A0A0) !important;
   }
 
-  /* Buttons inside storefront map to custom theme settings */
-  .storefront-theme-container .bg-red-600,
-  .storefront-theme-container .bg-red-700,
+  /* Primary Action Buttons mapped to active theme button color */
   .storefront-theme-container button.bg-red-600,
+  .storefront-theme-container button.bg-red-700,
+  .storefront-theme-container a.bg-red-600,
+  .storefront-theme-container a.bg-red-700,
   .storefront-theme-container .storefront-btn-primary {
-    background-color: var(--button-color) !important;
-    color: var(--button-text-color) !important;
+    background-color: var(--button-color, var(--primary-color, #D32F2F)) !important;
+    color: var(--button-text-color, var(--button-color-text, #FFFFFF)) !important;
     border: none !important;
-    box-shadow: 0 4px 14px var(--color-primary-glow) !important;
+    box-shadow: 0 4px 14px var(--color-primary-glow, rgba(211, 47, 47, 0.25)) !important;
   }
 
-  .storefront-theme-container .bg-red-600:hover,
-  .storefront-theme-container .bg-red-600:active,
   .storefront-theme-container button.bg-red-600:hover,
-  .storefront-theme-container .bg-red-700:hover {
-    background-color: var(--button-color) !important;
-    opacity: 0.9 !important;
+  .storefront-theme-container button.bg-red-700:hover,
+  .storefront-theme-container a.bg-red-600:hover,
+  .storefront-theme-container a.bg-red-700:hover,
+  .storefront-theme-container .storefront-btn-primary:hover {
+    background-color: var(--button-color, var(--primary-color, #D32F2F)) !important;
+    opacity: 0.92;
   }
 
-  /* Button text/accent mappings */
+  /* Badges using bg-red-600 keep primary color and contrasting primary text */
+  .storefront-theme-container span.bg-red-600,
+  .storefront-theme-container div.bg-red-600 {
+    background-color: var(--primary-color, #D32F2F) !important;
+    color: var(--primary-color-text, #FFFFFF) !important;
+  }
+
+  /* Accent text mappings */
   .storefront-theme-container .text-red-500,
   .storefront-theme-container .text-red-600,
   .storefront-theme-container .text-red-700,
   .storefront-theme-container .hover\:text-red-500:hover,
   .storefront-theme-container .hover\:text-red-600:hover,
-  .storefront-theme-container a:hover,
   .storefront-theme-container footer a:hover {
-    color: var(--primary-color) !important;
+    color: var(--primary-color, #D32F2F) !important;
   }
 
-  /* Interactive form element focus */
-  .storefront-theme-container input,
-  .storefront-theme-container textarea,
-  .storefront-theme-container select {
-    background-color: var(--card-color) !important;
-    color: var(--text-color) !important;
-    border-color: var(--border-color) !important;
+  /* Standard storefront form inputs (excluding explicitly transparent inputs like SearchBar) */
+  .storefront-theme-container input:not(.bg-transparent),
+  .storefront-theme-container textarea:not(.bg-transparent),
+  .storefront-theme-container select:not(.bg-transparent) {
+    background-color: var(--card-color, #161616) !important;
+    color: var(--text-color, #FFFFFF) !important;
+    border-color: var(--border-color, rgba(255, 255, 255, 0.12)) !important;
   }
 
-  .storefront-theme-container input:focus,
-  .storefront-theme-container textarea:focus,
-  .storefront-theme-container select:focus {
-    border-color: var(--primary-color) !important;
-    box-shadow: 0 0 8px var(--color-primary-glow) !important;
+  .storefront-theme-container input:not(.bg-transparent):focus,
+  .storefront-theme-container textarea:not(.bg-transparent):focus,
+  .storefront-theme-container select:not(.bg-transparent):focus {
+    border-color: var(--primary-color, #D32F2F) !important;
+    box-shadow: 0 0 8px var(--color-primary-glow, rgba(211, 47, 47, 0.25)) !important;
   }
 
-  /* Specific borders in client experience layouts */
+  /* Subtle themed borders inside storefront */
   .storefront-theme-container .border-zinc-900,
   .storefront-theme-container .border-zinc-800,
   .storefront-theme-container .border-zinc-700,
   .storefront-theme-container .border-white\/10,
   .storefront-theme-container .border-white\/5 {
-    border-color: var(--border-color) !important;
+    border-color: var(--border-color, rgba(255, 255, 255, 0.1)) !important;
   }
 
-  /* Glow accents */
-  .storefront-theme-container .shadow-xl {
-    box-shadow: 0 8px 16px var(--color-primary-glow) !important;
-  }
-
-  /* Successful/Alert components adaptation */
+  /* Tinted primary pill/alert backgrounds (valid modern CSS color-mix) */
   .storefront-theme-container .bg-red-600\/10 {
-    background-color: rgba(var(--primary-color), 0.1) !important;
-    border-color: var(--primary-color) !important;
+    background-color: color-mix(in srgb, var(--primary-color, #D32F2F) 12%, transparent) !important;
+    border-color: color-mix(in srgb, var(--primary-color, #D32F2F) 35%, transparent) !important;
   }
 }
+

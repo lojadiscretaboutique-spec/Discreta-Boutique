@@ -55,7 +55,7 @@ export const homeCacheService = {
       if (docSnap.exists()) {
         const data = docSnap.data() as HomeCacheDoc;
         // Ignora caches antigos que truncavam as promoções e perdiam atributos.
-        return data.schemaVersion === 2 ? data : null;
+        return data.schemaVersion === 3 ? data : null;
       }
       return null;
     } catch (e) {
@@ -92,17 +92,7 @@ export const homeCacheService = {
       customProductIdsToFetch = Array.from(new Set(customProductIdsToFetch));
       categoryIdsToFetch = Array.from(new Set(categoryIdsToFetch));
 
-      // 2. Fetch AI curation
-      let curadoria: any = null;
-      try {
-        const docSnap = await getDoc(doc(db, 'ai_curation', 'home'));
-        if (docSnap.exists()) {
-          curadoria = docSnap.data();
-        }
-      } catch (e) {
-        console.warn('AI Home Curation fetching failed:', e);
-      }
-
+      // Não consumir coleções de curadoria geradas por provedores externos.
       // 3. Fetch Banners
       const bannersSnap = await getDocs(query(collection(db, 'banners'), where('active', '==', true)));
       const banners = bannersSnap.docs.map(d => {
@@ -237,6 +227,14 @@ export const homeCacheService = {
           sku: p.sku || '',
           ...(p.seo?.slug ? { seo: { slug: p.seo.slug } } : {}),
           hasVariants: !!p.hasVariants,
+          // Campos leves necessários para ordenação determinística.
+          homeScore: Number(p.homeScore) || 0,
+          homeClicks: Number(p.homeClicks) || 0,
+          score: Number(p.score) || 0,
+          cliques: Number(p.cliques) || 0,
+          conversoes: Number(p.conversoes) || 0,
+          newRelease: !!p.newRelease,
+          createdAt: typeof p.createdAt?.toDate === 'function' ? p.createdAt.toDate().toISOString() : (p.createdAt || null),
           rating: p.rating || 5,
           reviewsCount: p.reviewsCount || 0
         };
@@ -266,8 +264,7 @@ export const homeCacheService = {
         });
 
         if (productsOfThisCat.length > 0) {
-          const randomIndex = Math.floor(Math.random() * productsOfThisCat.length);
-          const randomProduct = productsOfThisCat[randomIndex];
+          const randomProduct = productsOfThisCat[0];
           return { ...cat, image: { url: randomProduct.imageThumb || '' } };
         }
         return cat;
@@ -294,29 +291,11 @@ export const homeCacheService = {
       const productsForRanking = visibleProducts as any[] as Product[];
       ofertas = visibleProducts.filter(isEligibleHomePromotion);
 
-      if (curadoria) {
-        const pickAi = (ids: string[]) => ids.map(id => visibleProducts.find(p => p.id === id)).filter(p => !!p && !usedIds.has(p.id!)) as any[];
-        
-        lancamentos = pickAi(curadoria.lancamentos);
-        lancamentos.forEach(p => usedIds.add(p.id!));
-
-        destaques = pickAi(curadoria.destaques);
-        destaques.forEach(p => usedIds.add(p.id!));
-
-        maisVendidos = pickAi(curadoria.maisVendidos);
-        maisVendidos.forEach(p => usedIds.add(p.id!));
-
-        emAlta = pickAi(curadoria.emAlta);
-        emAlta.forEach(p => usedIds.add(p.id!));
-
-        recomendados = getRecomendados(productsForRanking, usedIds) as any[];
-      } else {
-        lancamentos = getLancamentos(productsForRanking, usedIds) as any[];
-        destaques = getDestaques(productsForRanking, usedIds) as any[];
-        maisVendidos = getMaisVendidos(productsForRanking, usedIds) as any[];
-        emAlta = getEmAlta(productsForRanking, usedIds) as any[];
-        recomendados = getRecomendados(productsForRanking, usedIds) as any[];
-      }
+      lancamentos = getLancamentos(productsForRanking, usedIds) as any[];
+      destaques = getDestaques(productsForRanking, usedIds) as any[];
+      maisVendidos = getMaisVendidos(productsForRanking, usedIds) as any[];
+      emAlta = getEmAlta(productsForRanking, usedIds) as any[];
+      recomendados = getRecomendados(productsForRanking, usedIds) as any[];
 
       [lancamentos, destaques, maisVendidos, emAlta, recomendados].forEach(sec => {
         if (sec.length < 8) {
@@ -335,7 +314,7 @@ export const homeCacheService = {
       };
 
       const cacheDoc: HomeCacheDoc = {
-        schemaVersion: 2,
+        schemaVersion: 3,
         banners,
         offerBanners,
         categories: sortedCategoriesWithImages,

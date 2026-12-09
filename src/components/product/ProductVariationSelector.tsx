@@ -11,6 +11,7 @@ interface ProductVariationSelectorProps {
   textColor: string;
   cardColor: string;
   borderColor: string;
+  getVariantPrice?: (variant: ProductVariant) => number;
 }
 
 export const ProductVariationSelector: React.FC<ProductVariationSelectorProps> = ({
@@ -21,6 +22,7 @@ export const ProductVariationSelector: React.FC<ProductVariationSelectorProps> =
   textColor,
   cardColor,
   borderColor,
+  getVariantPrice,
 }) => {
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
 
@@ -73,7 +75,14 @@ export const ProductVariationSelector: React.FC<ProductVariationSelectorProps> =
                   {isOutOfStk ? 'Esgotado' : `Estoque: ${vStock}`}
                 </p>
                 {v.price && (
-                  <p className="text-xs font-bold mt-1" style={{ color: accentColor }}>{formatCurrency(v.price)}</p>
+                  <div className="flex items-center gap-2 mt-1">
+                    {getVariantPrice && getVariantPrice(v) < v.price && (
+                      <span className="text-[10px] line-through opacity-60" style={{ color: textColor }}>{formatCurrency(v.price)}</span>
+                    )}
+                    <p className="text-xs font-bold" style={{ color: accentColor }}>
+                      {formatCurrency(getVariantPrice ? getVariantPrice(v) : v.price)}
+                    </p>
+                  </div>
                 )}
               </div>
               

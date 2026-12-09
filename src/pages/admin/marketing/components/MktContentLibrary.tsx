@@ -201,7 +201,7 @@ export function MktContentLibrary({
         setCopyOptions(data.options);
         setSelectedOptionIndex(0);
       } else {
-        alert("Falha na geração: a resposta de IA veio em formato inválido.");
+        alert("Falha ao preparar o texto: formato inválido.");
       }
     } catch (err: any) {
       console.error("Copy generation failed:", err);
@@ -245,42 +245,20 @@ export function MktContentLibrary({
       }
     } catch (err) {
       console.error("Rewrite failed:", err);
-      alert("Falha ao comunicar com IA de reescrita.");
+      alert("Falha ao aplicar o ajuste local.");
     } finally {
       setIsRewriting(false);
     }
   };
 
   const handleGenerateImage = async () => {
-    if (!imagePrompt.trim()) {
-      alert("Por favor, digite uma descrição visual da imagem (ex: 'Lingerie preta numa colcha de seda').");
+    const url = referenceUrl.trim();
+    if (!/^https:\/\/[^\s]+$/i.test(url)) {
+      alert('Cole uma URL HTTPS válida de uma imagem própria ou com autorização de uso. Não há geração automática de imagens.');
       return;
     }
-    setIsGeneratingImage(true);
-    try {
-      const response = await fetch('/api/ia/marketing-image', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          prompt: imagePrompt,
-          referenceUrl
-        })
-      });
-      const data = await response.json();
-      if (data && data.imageUrl) {
-        setGeneratedImagesHistory(prev => [data.imageUrl, ...prev]);
-        setSelectedImageIndex(0); // select the newly generated image
-      } else {
-        alert("Nenhuma imagem gerada.");
-      }
-    } catch (err) {
-      console.error("Image generation failed:", err);
-      alert("Não foi possível gerar a imagem por IA. Tente usar uma URL padrão para referências de modelagem.");
-    } finally {
-      setIsGeneratingImage(false);
-    }
+    setGeneratedImagesHistory(prev => [url, ...prev.filter(x => x !== url)]);
+    setSelectedImageIndex(0);
   };
 
   const saveOptionToContentItems = async (index: number) => {
@@ -292,7 +270,7 @@ export function MktContentLibrary({
       type: 'texto',
       bodyText: `${opt.copy}\n\n${opt.cta}\n\n${opt.hashtags.map(h => '#' + h).join(' ')}`,
       contentUrl: generatedImagesHistory[selectedImageIndex] || '',
-      tags: ['IA-Gerado', 'Copywriting', tone]
+      tags: ['Modelo-local', 'Legenda', tone]
     });
     alert("Legenda salva com sucesso na sua Biblioteca Criativa!");
   };
@@ -300,11 +278,11 @@ export function MktContentLibrary({
   const saveImageToContentItems = async (imageUrl: string) => {
     if (!imageUrl) return;
     await createContentItem({
-      title: imagePrompt || `Geração Visual por IA - ${tone}`,
+      title: imagePrompt || `Imagem própria - ${tone}`,
       type: 'arte',
-      bodyText: `Criativo gerado via Imagen modelagem premium baseada em ideias.`,
+      bodyText: `Imagem incluída pelo administrador.`,
       contentUrl: imageUrl,
-      tags: ['IA-Visual', 'Imagem-Criada']
+      tags: ['Imagem-Propria', 'Biblioteca']
     });
     alert("Imagem incorporada com sucesso na sua Biblioteca Criativa!");
   };
@@ -343,7 +321,7 @@ export function MktContentLibrary({
             onClick={() => setActiveTab('estudio-ia')}
             className={`flex-1 md:flex-none px-4 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === 'estudio-ia' ? 'bg-red-600 text-white shadow-lg' : 'text-zinc-400 hover:text-white'}`}
           >
-            <Sparkles className="w-3.5 h-3.5" /> Estúdio de IA Direcional
+            <Sparkles className="w-3.5 h-3.5" /> Estúdio de modelos locais
           </button>
         </div>
       </div>
@@ -615,7 +593,7 @@ export function MktContentLibrary({
 
               <div className="flex justify-between items-center pt-2">
                 <span className="text-[10px] text-zinc-500 flex items-center gap-1 font-bold">
-                  <HelpCircle className="w-3.5 h-3.5 text-zinc-600" /> IA gera 3 abordagens distintas
+                  <HelpCircle className="w-3.5 h-3.5 text-zinc-600" /> 3 modelos editáveis sem serviço externo
                 </span>
                 <button
                   type="button"
@@ -625,11 +603,11 @@ export function MktContentLibrary({
                 >
                   {isGeneratingCopy ? (
                     <>
-                      <RefreshCw className="w-4 h-4 animate-spin" /> Conectando especialista...
+                      <RefreshCw className="w-4 h-4 animate-spin" /> Preparando modelos...
                     </>
                   ) : (
                     <>
-                      <Wand2 className="w-4 h-4" /> Escrever Legendas via IA
+                      <Wand2 className="w-4 h-4" /> Preparar modelos de legenda
                     </>
                   )}
                 </button>
@@ -638,7 +616,7 @@ export function MktContentLibrary({
               {/* LIST GENERATED OPTIONS */}
               <div className="space-y-4 pt-2">
                 <div className="flex items-center justify-between pb-1">
-                  <h4 className="text-[10px] font-black uppercase tracking-wider text-zinc-400">Opções Geradas por IA</h4>
+                  <h4 className="text-[10px] font-black uppercase tracking-wider text-zinc-400">Modelos de texto</h4>
                   <span className="text-[9px] font-bold text-emerald-400 bg-emerald-950/30 px-2 py-0.5 rounded-full">Pronto para Uso</span>
                 </div>
 
@@ -693,13 +671,13 @@ export function MktContentLibrary({
 
                     {/* AI REWRITER INPUT FORM */}
                     <div className="bg-zinc-900/60 p-3 rounded-xl border border-zinc-800 space-y-2">
-                      <label className="text-[8.5px] text-zinc-550 font-black uppercase block tracking-wider">Reescrever Legenda por IA (Refinamento)</label>
+                      <label className="text-[8.5px] text-zinc-550 font-black uppercase block tracking-wider">Ajustar legenda com regras locais</label>
                       <div className="flex gap-2">
                         <input
                           type="text"
                           value={rewriteInstruction}
                           onChange={(e) => setRewriteInstruction(e.target.value)}
-                          placeholder="Instrua a IA: Ex 'Deixar mais ousado', 'Encurtar em 2 linhas', 'Aumentar urgência'..."
+                          placeholder="Ajuste local: Ex 'Deixar mais ousado', 'Encurtar em 2 linhas', 'Aumentar urgência'..."
                           className="w-full bg-zinc-950 border border-zinc-800 p-2 text-xs rounded-xl outline-none text-white focus:border-red-650"
                         />
                         <button
@@ -720,7 +698,7 @@ export function MktContentLibrary({
             <div className="bg-zinc-900/60 border border-zinc-850 p-6 rounded-2xl space-y-4 backdrop-blur shadow-lg">
               <div className="flex items-center gap-2 border-b border-zinc-800 pb-3">
                 <ImageIcon className="w-4.5 h-4.5 text-rose-500" />
-                <h3 className="text-xs font-black uppercase tracking-wider text-rose-50">Geração de Mídia Visual por IA (Estúdio Fotográfico)</h3>
+                <h3 className="text-xs font-black uppercase tracking-wider text-rose-50">Biblioteca de imagens próprias</h3>
               </div>
 
               <div className="space-y-4">
@@ -737,12 +715,12 @@ export function MktContentLibrary({
                   </div>
 
                   <div className="space-y-1.5 md:col-span-2">
-                    <label className="text-[9.5px] font-bold text-zinc-400 uppercase">Referência Visual / Link de Imagem Modelo (Opcional)</label>
+                    <label className="text-[9.5px] font-bold text-zinc-400 uppercase">URL da imagem própria ou já cadastrada (obrigatória)</label>
                     <input
                       type="text"
                       value={referenceUrl}
                       onChange={(e) => setReferenceUrl(e.target.value)}
-                      placeholder="Ex: Cole o link de uma imagem do Pinterest para orientar o estilo, cores ou iluminação"
+                      placeholder="Cole uma URL HTTPS da imagem de sua autoria ou com direito de uso"
                       className="w-full bg-zinc-950 border border-zinc-500/10 rounded-xl p-2.5 text-xs outline-none text-white font-mono placeholder-zinc-700"
                     />
                   </div>
@@ -750,7 +728,7 @@ export function MktContentLibrary({
 
                 <div className="flex justify-between items-center">
                   <span className="text-[9.5px] text-zinc-550 font-black uppercase tracking-widest font-mono">
-                    Model: Imagen 4.0 PRO
+                    Imagem existente, sem geração automática
                   </span>
                   <button
                     type="button"
@@ -760,11 +738,11 @@ export function MktContentLibrary({
                   >
                     {isGeneratingImage ? (
                       <>
-                        <RefreshCw className="w-4 h-4 animate-spin" /> Renderizando Criativo...
+                        <RefreshCw className="w-4 h-4 animate-spin" /> Adicionando imagem...
                       </>
                     ) : (
                       <>
-                        <Sparkles className="w-4 h-4 animate-pulse" /> Gerar Criativo de Alta Fidelidade
+                        <Sparkles className="w-4 h-4 animate-pulse" /> Adicionar imagem à biblioteca
                       </>
                     )}
                   </button>
@@ -772,7 +750,7 @@ export function MktContentLibrary({
 
                 {/* GENERATED IMAGES GRID & SELECTION */}
                 <div className="space-y-2 pt-2">
-                  <h4 className="text-[10px] font-black uppercase tracking-wider text-zinc-400">Histórico de Visualizações e Criações</h4>
+                  <h4 className="text-[10px] font-black uppercase tracking-wider text-zinc-400">Imagens disponíveis para seleção</h4>
                   
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     {generatedImagesHistory.map((img, index) => (
@@ -796,7 +774,7 @@ export function MktContentLibrary({
                       </div>
                       <div className="flex-1 space-y-1 text-center md:text-left">
                         <h5 className="text-xs font-black text-rose-50 uppercase tracking-tight">Criação Visual Ativa</h5>
-                        <p className="text-[10px] text-zinc-400 leading-tight">Vincule este criativo fotográfico gerado diretamente ao feed do mockup para avaliar o visual.</p>
+                        <p className="text-[10px] text-zinc-400 leading-tight">Use esta imagem própria no mockup para avaliar o visual.</p>
                         <div className="flex flex-wrap gap-2 pt-2 justify-center md:justify-start">
                           <button
                             onClick={() => saveImageToContentItems(generatedImagesHistory[selectedImageIndex])}

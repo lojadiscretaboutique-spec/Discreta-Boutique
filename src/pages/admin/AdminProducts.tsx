@@ -16,15 +16,17 @@ import { Category } from '../../services/categoryService';
 import { PLACEHOLDER_IMAGE } from '../../lib/utils';
 import { useFeedback } from '../../contexts/FeedbackContext';
 import { useAuthStore } from '../../store/authStore';
+import AdminCatalogExport from './AdminCatalogExport';
 
 // Sections IDs
 type FormSection = 'general' | 'categories' | 'price' | 'variants' | 'fashion' | 'cosmetics' | 'images' | 'seo';
 
 export function AdminProducts() {
-  const { hasPermission } = useAuthStore();
+  const { hasPermission, user } = useAuthStore();
+  const canExport = user?.uid === 'VpnA7EDoSoUMF0VGOHyiCjyrOSf2';
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<'list' | 'form'>('list');
+  const [view, setView] = useState<'list' | 'form' | 'export'>('list');
   const [activeTab, setActiveTab] = useState<FormSection>('general');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -273,7 +275,7 @@ export function AdminProducts() {
       // 1. Generate text content (descriptions, meta tags)
       const data = await aiFrontendService.generateProductContent(form.name, selectedCatNames, form.fullDescription);
 
-      // 2. Enrich with SEO keywords and synonyms using OpenAI
+      // 2. Enrich with keywords using deterministic text rules
       const enrichment = await aiFrontendService.enrichProduct(form.name, data.descricao_longa || form.fullDescription || '');
 
       // 3. Generate Embedding
@@ -312,10 +314,10 @@ export function AdminProducts() {
         }
       }));
 
-      toast("Conteúdo enriquecido com Inteligência Artificial com sucesso!", 'success');
+      toast("Informações e SEO preparados com regras locais.", 'success');
     } catch (error: any) {
       console.error(error);
-      toast(error.message || "Erro ao enriquecer conteúdo com IA.", 'error');
+      toast(error.message || "Erro ao preparar conteúdo e SEO.", 'error');
     } finally {
       setAiLoading(false);
     }
@@ -345,7 +347,7 @@ export function AdminProducts() {
     }
 
     const ok = await confirm({
-      title: 'SEO Inteligente OpenAI',
+      title: 'SEO por Regras Locais',
       message: `Deseja processar ${targetIds.length} produtos? A IA irá gerar automaticamente Títulos, Descrições e Tags SEO. ${forceRegen ? "Modo Sobrescrever ATIVADO." : ""}`,
       confirmText: 'Iniciar Geração',
       variant: 'primary'
@@ -355,7 +357,7 @@ export function AdminProducts() {
 
     setIsBulkRunning(true);
     setIsBulkModalOpen(true);
-    setBulkProgress({ total: targetIds.length, processed: 0, updated: 0, skipped: 0, logs: ["Iniciando motor OpenAI..."] });
+    setBulkProgress({ total: targetIds.length, processed: 0, updated: 0, skipped: 0, logs: ["Calculando termos de busca localmente..."] });
 
     for (let i = 0; i < targetIds.length; i++) {
         const id = targetIds[i];
@@ -778,7 +780,7 @@ export function AdminProducts() {
 
       // Auto generate AI content if SEO is missing
       if (!currentForm.seo?.metaTitle || !currentForm.seo?.metaDescription) {
-        toast("Gerando SEO com Inteligência Artificial automaticamente...", 'info');
+        toast("Preparando SEO com regras locais...", 'info');
         try {
           const selectedCatNames = (currentForm.categoryIds && currentForm.categoryIds.length > 0)
             ? categories.filter(c => currentForm.categoryIds?.includes(c.id)).map(c => c.name)
@@ -1037,6 +1039,8 @@ export function AdminProducts() {
     { id: 'images', label: 'Imagens', icon: ImageIcon },
     { id: 'seo', label: 'SEO', icon: Search },
   ];
+
+  if (view === 'export' && canExport) return <AdminCatalogExport onBack={() => setView('list')} />;
 
   if (view === 'form') {
     return (
@@ -1846,7 +1850,8 @@ export function AdminProducts() {
           <p className="text-slate-400">Gerencie seu inventário, variações e mídia em um só lugar.</p>
         </div>
         <div className="flex flex-col items-end gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {canExport && <Button variant="outline" onClick={() => setView('export')}>Exportar para o Balcão Vitrine</Button>}
             <Button
               variant="outline"
               className={cn("text-xs border-slate-700 hover:bg-slate-800", cacheMeta?.status === 'regenerating' && "animate-pulse border-amber-500/50 text-amber-500")}
@@ -2341,7 +2346,7 @@ export function AdminProducts() {
                 </div>
                 <div>
                   <h2 className="text-xl font-bold text-white">SEO Inteligente de Produtos</h2>
-                  <p className="text-xs text-slate-400">Otimização automática via OpenAI GPT-4o</p>
+                  <p className="text-xs text-slate-400">Sugestão automática de palavras-chave, sem IA externa</p>
                 </div>
               </div>
               <button 
@@ -2378,7 +2383,7 @@ export function AdminProducts() {
 
                   <div className="p-4 bg-blue-900/10 border border-blue-900/30 rounded-2xl">
                     <p className="text-xs text-blue-400 leading-relaxed text-center">
-                      Este processo utilizará a inteligência artificial para analisar o nome e categorias de cada produto para gerar um copy luxuoso e metadados otimizados.
+                      Este processo usa modelos locais para preparar rascunhos e metadados de SEO a partir dos produtos cadastrados. Revise os resultados antes de salvar.
                     </p>
                   </div>
                 </>

@@ -137,7 +137,8 @@ export const ProductItemCard = memo(({ product, isPriority = false }: { product:
         originalPrice: originalPrice,
         promoPrice: product.promoPrice,
         promoAllowedPaymentMethods: pricing.promotion?.allowedPaymentMethods || [],
-        promotionId: pricing.promotion?.id
+        promotionId: pricing.promotion?.id,
+        isPriceListCampaign: pricing.promotion?.type === 'price_list'
       });
       navigate('/carrinho');
     }

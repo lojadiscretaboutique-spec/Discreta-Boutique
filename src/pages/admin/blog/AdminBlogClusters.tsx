@@ -272,7 +272,7 @@ export function AdminBlogClusters() {
     }
   };
 
-  // Suggest Cluster strategic structures using server-side OpenAI
+  // Prepare cluster outline using local templates
   const triggerAiGenerations = async () => {
     if (!aiTopicInput.trim()) {
       alert("Escreva um tema ou nicho conceitual (ex: Lingerie de Noiva, Algodão vs Microfibra) para planejar!");
@@ -321,7 +321,7 @@ export function AdminBlogClusters() {
         ];
         setInternalLinks(linksPlan);
 
-        alert("Estratégia do Cluster gerada via OpenAI com sucesso! Verifique a estrutura e os artigos pilares e secundários sugeridos abaixo para salvá-lo.");
+        alert("Sugestão de Cluster local criada. Revise a estrutura e os artigos sugeridos antes de salvar.");
       }
     } catch (err: any) {
       console.error(err);
@@ -477,7 +477,7 @@ export function AdminBlogClusters() {
           <div className="p-6 bg-gradient-to-r from-purple-950/20 to-pink-950/20 border border-purple-900/40 rounded-3xl space-y-4">
             <div className="flex items-center gap-2">
               <Sparkles className="text-purple-400 animate-pulse" size={20} />
-              <h2 className="text-xs font-black uppercase tracking-widest text-white">Projeto Temático Inteligente via OpenAI</h2>
+              <h2 className="text-xs font-black uppercase tracking-widest text-white">Modelo Local de Cluster Temático</h2>
             </div>
             <p className="text-xs text-zinc-400 leading-relaxed">
               Digite o nicho ou produto que deseja posicionar. A inteligência criará os perfis sugeridos de palavra-chave principal, secundárias, títulos para o post pilar e os subposts e selecionará produtos complementares em estoque automaticamente.

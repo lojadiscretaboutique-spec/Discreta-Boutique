@@ -46,7 +46,7 @@ export interface CandidateAIAnalysis {
   resumoProfissional: string;
   pontosFortes: string[];
   pontosAtencao: string[];
-  nivelAderencia: 'alto' | 'medio' | 'baixo';
+  nivelAderencia: 'alto' | 'medio' | 'baixo' | 'nao_avaliado';
   justificativaObjetiva: string;
   perguntasRecomendadas: string[];
   camposIncompletos: string[];

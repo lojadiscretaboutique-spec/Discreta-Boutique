@@ -134,7 +134,7 @@ export default function AdminTrabalheConoscoSettings() {
               <Sliders className="text-red-600" size={24} />
               Configurações do Recrutamento IA
             </h1>
-            <p className="text-sm text-slate-400">Ajuste o comportamento do chatbot, prompts de IA da OpenAI e textos públicos</p>
+            <p className="text-sm text-slate-400">Configure o roteiro de perguntas e os textos públicos do cadastro</p>
           </div>
         </div>
 
@@ -431,7 +431,7 @@ export default function AdminTrabalheConoscoSettings() {
           </div>
         </div>
 
-        {/* Right Column: AI & OpenAI Prompts (col-span-7) */}
+        {/* Right Column: Questionnaire & template settings (col-span-7) */}
         <div className="md:col-span-7 space-y-6">
           
           {/* Roteiro e Ordem das Perguntas da Entrevista */}

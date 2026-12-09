@@ -3,14 +3,14 @@ import axios from 'axios';
 import { db, auth } from '../../../lib/firebase.js';
 import { collection, addDoc, getDocs, updateDoc, doc, getDoc, setDoc, query, orderBy, limit } from 'firebase/firestore';
 import { InstagramIdeaService } from '../services/InstagramIdeaService.js';
-import { OpenAIImageService } from '../services/OpenAIImageService.js';
-import { OpenAIContentService } from '../services/OpenAIContentService.js';
+import { LocalImageService } from '../services/LocalImageService.js';
+import { LocalContentService } from '../services/LocalContentService.js';
 import { InstagramPublisherService } from '../services/InstagramPublisherService.js';
 import { InstagramGraphService } from '../services/InstagramGraphService.js';
 
 const ideaService = new InstagramIdeaService();
-const imageService = new OpenAIImageService();
-const contentService = new OpenAIContentService();
+const imageService = new LocalImageService();
+const contentService = new LocalContentService();
 const publisherService = new InstagramPublisherService();
 const graphService = new InstagramGraphService();
 
@@ -126,7 +126,7 @@ export async function generateDetails(req: Request, res: Response): Promise<void
 }
 
 /**
- * Generates images via DALL-E based on model base reference image and campaign themes
+ * Uses a supplied image for post drafts (no automatic generation)
  */
 export async function generateImages(req: Request, res: Response): Promise<void> {
   try {

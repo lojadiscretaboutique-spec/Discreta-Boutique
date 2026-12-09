@@ -13,9 +13,13 @@
         --primary-color: #D32F2F;
         --secondary-color: #0A0A0A;
         --button-color: #D32F2F;
+        --button-text-color: #ffffff;
         --background-color: #0A0A0A;
+        --surface-color: #161616;
         --card-color: #161616;
+        --border-color: rgba(255, 255, 255, 0.1);
         --text-color: #ffffff;
+        --text-secondary-color: #a0a0a0;
         --link-color: #ffffff;
         --highlight-color: #D32F2F;
         --primary-color-text: #ffffff;
@@ -30,7 +34,7 @@
         --color-text-main: #ffffff;
         --color-primary-glow: rgba(211, 47, 47, 0.25);
       }
-      body { margin: 0; background-color: var(--background-color, #0A0A0A); font-family: system-ui, -apple-system, sans-serif; }
+      body { margin: 0; background-color: var(--background-color, #0A0A0A); color: var(--text-color, #ffffff); font-family: system-ui, -apple-system, sans-serif; }
       #initial-splash {
         position: fixed; top: 0; left: 0; width: 100%; height: 100%;
         background-color: var(--background-color, #0A0A0A); display: flex; flex-direction: column;
@@ -74,7 +78,7 @@
                 r: parseInt(result[1], 16),
                 g: parseInt(result[2], 16),
                 b: parseInt(result[3], 16)
-              } : { r: 0, g: 0, b: 0 };
+              } : { r: 211, g: 47, b: 47 };
             };
 
             var setSafe = function(prop, val, fallback) {
@@ -85,14 +89,19 @@
               }
             };
 
+            var isDarkBg = (theme.backgroundTextColor || '#ffffff').toLowerCase() === '#ffffff';
             setSafe('--primary-color', theme.primaryColor, '#D32F2F');
             setSafe('--secondary-color', theme.secondaryColor, '#0A0A0A');
-            setSafe('--button-color', theme.buttonColor, theme.primaryColor);
+            setSafe('--button-color', theme.buttonColor, theme.primaryColor || '#D32F2F');
+            setSafe('--button-text-color', theme.buttonTextColor, '#ffffff');
             setSafe('--background-color', theme.backgroundColor, '#0A0A0A');
+            setSafe('--surface-color', theme.cardColor, '#161616');
             setSafe('--card-color', theme.cardColor, '#161616');
+            setSafe('--border-color', isDarkBg ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)', 'rgba(255, 255, 255, 0.1)');
             setSafe('--text-color', theme.backgroundTextColor, '#ffffff');
-            setSafe('--link-color', theme.linkColor, theme.primaryColor);
-            setSafe('--highlight-color', theme.highlightColor, theme.primaryColor);
+            setSafe('--text-secondary-color', isDarkBg ? '#a0a0a0' : '#4b5563', '#a0a0a0');
+            setSafe('--link-color', theme.linkColor, theme.primaryColor || '#D32F2F');
+            setSafe('--highlight-color', theme.highlightColor, theme.primaryColor || '#D32F2F');
             
             setSafe('--primary-color-text', theme.primaryTextColor, '#ffffff');
             setSafe('--secondary-color-text', theme.secondaryTextColor, '#ffffff');
@@ -137,10 +146,8 @@
           }
           document.body.style.overflow = 'auto';
         };
-        window.addEventListener('load', function() {
-           setTimeout(hideSplash, 200);
-        });
-        setTimeout(hideSplash, 4000);
+        // Safety fallback only: App.tsx removes the splash immediately once React mounts
+        setTimeout(hideSplash, 6000);
       })();
     </script>
   </body>

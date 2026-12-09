@@ -171,7 +171,8 @@ export function LimitedPromoSection({
         originalPrice: originalPriceSingle,
         promoPrice: singleProduct.promoPrice,
         promoAllowedPaymentMethods: pricingSingle?.promotion?.allowedPaymentMethods || [],
-        promotionId: pricingSingle?.promotion?.id
+        promotionId: pricingSingle?.promotion?.id,
+        isPriceListCampaign: pricingSingle?.promotion?.type === 'price_list'
       });
       navigate('/carrinho');
     }

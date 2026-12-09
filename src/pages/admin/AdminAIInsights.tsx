@@ -107,7 +107,7 @@ export default function AdminAIInsights() {
         }
       };
 
-      toast("Analisando padrões estratégicos...", "info");
+      toast("Calculando resumo dos indicadores...", "info");
       
       const res = await fetch('/api/ia/strategic-report', { 
         method: 'POST',
@@ -137,7 +137,7 @@ export default function AdminAIInsights() {
   };
 
   if (loading) {
-    return <div className="p-12 text-center text-zinc-500 font-bold">Carregando cérebro estratégico...</div>;
+    return <div className="p-12 text-center text-zinc-500 font-bold">Carregando relatório de indicadores...</div>;
   }
 
   return (
@@ -158,7 +158,7 @@ export default function AdminAIInsights() {
           className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-red-700 to-red-900 hover:from-red-600 hover:to-red-800 text-white rounded-xl text-sm font-bold uppercase tracking-wider transition-all shadow-lg disabled:opacity-50 border border-red-500/30"
         >
           {generating ? <RefreshCw size={18} className="animate-spin" /> : <Zap size={18} />}
-          {generating ? "Processando Inteligência..." : "Gerar Novo Diagnóstico"}
+          {generating ? "Calculando indicadores..." : "Gerar Novo Diagnóstico"}
         </button>
       </div>
 

@@ -18,6 +18,8 @@ import { settingsService, PaymentSettings, MercadoPagoSettings, OperatingHoursSe
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { paymentFinanceService, MethodConfig } from '../../services/paymentFinanceService';
 import { db } from '../../lib/firebase';
+import { promotionService } from '../../services/promotionService';
+import { resolvePriceListCampaign, isCampaignActive } from '../../lib/priceListPromotion';
 
 import { initMercadoPago, Payment } from '@mercadopago/sdk-react';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -1208,6 +1210,48 @@ export function CartPage() {
   };
 
   const handleCheckout = async () => {
+    // Revalidate fixed-price campaigns against Firestore at checkout, not just
+    // the persisted local cart. Expired/changed campaigns cannot be purchased
+    // at an outdated campaign price.
+    try {
+      const campaigns = await promotionService.getAll();
+      const activePriceLists = campaigns.filter(p => p.type === 'price_list' && isCampaignActive(p));
+      const eligibleItems = items.filter(item => !item.isGift && !item.isCombo && (
+        item.isPriceListCampaign || activePriceLists.some(p => p.priceItems?.some(i => i.productId === item.productId))
+      ));
+      for (const item of eligibleItems) {
+        const productSnap = await getDoc(doc(db, 'products', item.productId));
+        if (!productSnap.exists()) {
+          toast('Um dos produtos do carrinho não está mais disponível. Atualize o carrinho.', 'warning');
+          return;
+        }
+        const product = productSnap.data();
+        let originalPrice = Number(product.price);
+        if (item.variantId) {
+          const variantSnap = await getDoc(doc(db, 'products', item.productId, 'variants', item.variantId));
+          if (!variantSnap.exists()) {
+            toast('Uma variação do carrinho não está mais disponível. Atualize o carrinho.', 'warning');
+            return;
+          }
+          originalPrice = Number(variantSnap.data().price ?? variantSnap.data().variantPrice ?? product.price);
+        }
+        const currentCampaign = resolvePriceListCampaign(campaigns, item.productId, originalPrice, item.variantId);
+        if (currentCampaign) {
+          if (Math.abs(Number(item.price) - currentCampaign.price) > 0.009 || item.promotionId !== currentCampaign.campaign.id) {
+            toast('O preço de uma campanha no carrinho mudou. Remova o item e adicione novamente para atualizar.', 'warning');
+            return;
+          }
+        } else if (item.isPriceListCampaign) {
+          toast('Uma promoção do carrinho terminou ou foi modificada. Remova o item e adicione novamente.', 'warning');
+          return;
+        }
+      }
+    } catch (error) {
+      console.error('Erro ao conferir campanhas no checkout:', error);
+      toast('Não foi possível conferir os preços promocionais. Tente novamente.', 'error');
+      return;
+    }
+
     const isStockOk = await checkCartStock();
     if (!isStockOk) {
       toast("Não foi possível finalizar o pedido. Alguns itens no seu carrinho estão com estoque insuficiente.", "error");

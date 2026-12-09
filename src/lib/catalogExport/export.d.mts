@@ -1,0 +1,11 @@
+export type Row = Record<string,string|number>;
+export type Variant = {id:string;row:Row;errors:string[];warnings:string[];active:boolean;stock:number|null;promo:boolean;barcode:string};
+export type Candidate = {id:string;row:Row;variants:Variant[];errors:string[];warnings:string[];categoryIds:string[];ancestorIds:string[];rootCategory:string;active:boolean;controlStock:boolean;stock:number|null;minStock:number|null;hasVariants:boolean;promo:boolean;hasImage:boolean;brand:string;created:string;updated:string;featured:boolean;newRelease:boolean;showInCatalog:boolean};
+export type ExportCategory = {id:string;name:string;parentId:string|null};
+export type Filters = {stock:string;minimum:string;type:string;status:string;categoryIds:string[];includeChildren:boolean;categoryMode:string;promo:string;image:string;brand:string;sku:string;barcode:string;search:string;priceMin:string;priceMax:string;dateField:string;dateFrom:string;dateTo:string;variantMode:string;visibility:string;featured:string;newRelease:string};
+export type Entry = {id:string;row:Row;variants:Row[];errors:string[];warnings:string[];stock:number|null};
+export const DEFAULT_FILTERS:Filters;
+export function buildCandidate(p:Record<string,unknown>,vs:Record<string,unknown>[],categories:ExportCategory[]):Candidate;
+export function matches(c:Candidate,f:Filters):boolean;
+export function prepare(c:Candidate,f:Filters):Entry;
+export function validateSelection(entries:Entry[]):Entry[];

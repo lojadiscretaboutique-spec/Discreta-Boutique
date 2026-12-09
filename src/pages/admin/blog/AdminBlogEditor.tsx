@@ -80,7 +80,7 @@ export function AdminBlogEditor() {
   const [productSearchTerm, setProductSearchTerm] = useState("");
   const [activeProductBlockId, setActiveProductBlockId] = useState<string | null>(null);
 
-  // OpenAI AI controls
+  // Local draft controls
   const [aiExpanded, setAiExpanded] = useState(false);
   const [aiTema, setAiTema] = useState("");
   const [aiPublico, setAiPublico] = useState("");
@@ -608,8 +608,8 @@ export function AdminBlogEditor() {
     }
   };
 
-  // OpenAI AI automatic generator trigger
-  const handleOpenAIGenerateBlocks = async () => {
+  // Local draft generator trigger
+  const handleLocalGenerateBlocks = async () => {
     if (!aiTema.trim()) {
       alert("Por favor, informe o tema para criar o artigo.");
       return;
@@ -650,7 +650,7 @@ export function AdminBlogEditor() {
         if (post.subtitulo) setSubtitle(post.subtitulo);
         if (post.resumo) setSummary(post.resumo);
 
-        // Map OpenAI blocks
+        // Map locally created content blocks
         if (post.contentBlocks) {
           setContentBlocks(post.contentBlocks);
         }
@@ -672,7 +672,7 @@ export function AdminBlogEditor() {
       }
     } catch (err) {
       console.error(err);
-      alert("Erro ao invocar o assistente. Verifique a configuração da chave OpenAI.");
+      alert("Não foi possível preparar o rascunho local. Verifique os campos do artigo.");
     } finally {
       setAiGenerating(false);
     }
@@ -830,8 +830,8 @@ export function AdminBlogEditor() {
             <div className="flex items-center gap-2.5">
               <Sparkles size={16} className="text-red-500" />
               <div>
-                <h4 className="font-extrabold text-xs uppercase text-white tracking-wide">Gerador de Artigos Otimizados (OpenAI)</h4>
-                <p className="text-[9px] text-zinc-500 uppercase tracking-widest font-black mt-0.5">Produza artigos profissionais fatiados em blocos estruturados automaticamente via OpenAI</p>
+                <h4 className="font-extrabold text-xs uppercase text-white tracking-wide">Gerador de Rascunhos por Modelo Local</h4>
+                <p className="text-[9px] text-zinc-500 uppercase tracking-widest font-black mt-0.5">Prepare a estrutura inicial do artigo para revisão manual; sem serviços externos</p>
               </div>
             </div>
             <span className="text-xs font-bold uppercase text-red-500 hover:underline">
@@ -886,12 +886,12 @@ export function AdminBlogEditor() {
                 </div>
               </div>
               <button
-                onClick={handleOpenAIGenerateBlocks}
+                onClick={handleLocalGenerateBlocks}
                 disabled={aiGenerating}
                 className="w-full py-2.5 bg-red-650 hover:bg-red-500 font-extrabold text-xs uppercase tracking-widest text-white rounded-xl transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-55"
               >
                 <Wand2 size={13} />
-                {aiGenerating ? "Redigindo e segmentando artigo com OpenAI..." : "Gerar Artigo em Bloco Profissional"}
+                {aiGenerating ? "Estruturando rascunho local..." : "Gerar Artigo em Bloco Profissional"}
               </button>
             </div>
           )}

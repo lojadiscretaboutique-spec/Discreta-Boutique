@@ -317,9 +317,9 @@ export function PostagemInstagram() {
       const urls = response.data.urls || [];
       setGeneratedImages(urls);
       setImagesOrder(urls.map((_: any, idx: number) => idx));
-      toastSuccess('Imagens promocionais geradas com sucesso pela IA!');
+      toastSuccess('Imagem selecionada para a postagem. Revise antes de publicar.');
     } catch (err: any) {
-      toastError(err.response?.data?.error || err.message || 'Falha ao rodar imagem IA.');
+      toastError(err.response?.data?.error || err.message || 'Selecione uma imagem existente para continuar.');
     } finally {
       setGeneratingImages(false);
     }
@@ -357,7 +357,7 @@ export function PostagemInstagram() {
     for (let i = 0; i < resolvedGeneratedImages.length; i++) {
       const img = resolvedGeneratedImages[i];
       if (img && img.startsWith('data:')) {
-        toastSuccess(`Salvando imagem promocional gerada ${i + 1} de ${resolvedGeneratedImages.length} no Storage...`);
+        toastSuccess(`Salvando imagem promocional ${i + 1} de ${resolvedGeneratedImages.length} no Storage...`);
         resolvedGeneratedImages[i] = await uploadToStorage(
           img,
           `instagram/generated/gen_${Date.now()}_${i}.png`
@@ -1036,10 +1036,10 @@ export function PostagemInstagram() {
               <div className="space-y-1 max-w-2xl">
                 <h4 className="text-white font-bold flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 text-amber-500 animate-pulse" />
-                  Como criar arte inteligente guiada?
+                  Como utilizar uma imagem da loja?
                 </h4>
                 <p className="text-slate-400 text-xs leading-relaxed">
-                  Basta escolher uma ideia, carregar uma foto de referência de qualquer produto (maquiagem, perfume) e a IA DALL-E do sistema analisará a iluminação e as cores para fabricar uma arte profissional nova, contextualizada para a <span className="text-white font-semibold">Discreta Boutique</span>.
+                  Escolha uma ideia e envie uma fotografia própria ou uma imagem de produto já cadastrada. O sistema reutilizará essa imagem no rascunho de postagem da <span className="text-white font-semibold">Discreta Boutique</span>.
                 </p>
               </div>
               <button 

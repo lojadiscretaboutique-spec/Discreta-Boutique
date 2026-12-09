@@ -1,9 +1,8 @@
 
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Flame } from 'lucide-react';
 import { Product } from '../../services/productService';
-import { openaiOfferSorting } from '../../services/openaiOfferSorting';
 import { ProductItemCard } from '../ui/ProductItemCard';
 
 interface ImperdiveisCarouselProps {
@@ -21,28 +20,13 @@ export function ImperdiveisCarousel({
   autoScrollSpeed = 'slow',
   infiniteLoop = true
 }: ImperdiveisCarouselProps) {
-  const [allProducts, setAllProducts] = useState<Product[]>([]);
+  // A ordem já vem da seção Visual Home; não reclassificar nem chamar API.
+  const allProducts = initialProducts || [];
   const [visibleCount, setVisibleCount] = useState(4); // Carrega 4 inicialmente (conforme pedido de carregar pouco)
-  const [loading, setLoading] = useState(true);
+
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    async function rank() {
-      if (initialLoading) return;
-      setLoading(true);
-      try {
-        // A IA apenas ordena, não remove
-        const ranked = await openaiOfferSorting.rankOffers(initialProducts);
-        setAllProducts(ranked);
-      } catch (err) {
-        console.error('[OFFERS_RANK_ERROR]', err);
-        setAllProducts(initialProducts);
-      } finally {
-        setLoading(false);
-      }
-    }
-    rank();
-  }, [initialProducts, initialLoading]);
+  // Paginação visual local; somente a lista recebida define a ordem.
 
   // Lazy load items on scroll
   const handleScroll = () => {
@@ -70,7 +54,7 @@ export function ImperdiveisCarousel({
   };
 
   // Only show section when loading is complete and we have products
-  if (loading || initialLoading || allProducts.length === 0) return null;
+  if (initialLoading || allProducts.length === 0) return null;
 
   const visibleProducts = allProducts.slice(0, visibleCount);
   const displayProducts = visibleProducts;

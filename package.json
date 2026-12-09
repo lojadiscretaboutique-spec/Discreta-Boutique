@@ -9,7 +9,9 @@
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test:catalog": "node scripts/test-catalog-search.cjs"
+    "test:catalog": "node scripts/test-catalog-search.cjs",
+    "test:campaign": "node scripts/test-price-list-promotion.cjs",
+    "test:local": "node scripts/test-local-rules.cjs"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.1",
@@ -39,7 +41,6 @@
     "mercadopago": "^2.12.0",
     "motion": "^12.23.24",
     "nodemailer": "^9.0.1",
-    "openai": "^6.35.0",
     "papaparse": "^5.5.3",
     "path-to-regexp": "^8.4.2",
     "postcss": "^8.5.6",

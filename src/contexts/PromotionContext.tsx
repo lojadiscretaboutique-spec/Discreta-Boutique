@@ -4,7 +4,7 @@ import { Promotion } from '../services/promotionService';
 
 interface PromotionContextType {
   activePromotions: Promotion[];
-  calculateProductPrice: (product: { id: string; categoryId: string; price: number; promoPrice?: number }) => {
+  calculateProductPrice: (product: { id: string; categoryId: string; categoryIds?: string[]; price: number; promoPrice?: number; variantId?: string }) => {
     price: number;
     originalPrice: number;
     promotion: Promotion | null;

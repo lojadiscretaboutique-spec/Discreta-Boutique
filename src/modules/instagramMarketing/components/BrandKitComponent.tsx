@@ -895,7 +895,7 @@ Utilize o fluxo de funil: Atrair → Conectar → Ensinar → Gerar confiança �
               </h3>
               
               <p className="text-slate-400 text-xs">
-                Nossos algoritmos da OpenAI foram programados para utilizar os 7 pilares oficiais do modelo Private Premium da marca. 
+                Os modelos locais seguem as configurações da identidade visual da marca. 
                 Gerações de imagens e legendas sempre convergirão para atingir as etapas estratégicas abaixo de forma equilibrada:
               </p>
 
@@ -971,7 +971,7 @@ Utilize o fluxo de funil: Atrair → Conectar → Ensinar → Gerar confiança �
               <FileText className="w-4 h-4 text-amber-500" /> Prompt Mestre Gerado Automaticamente (Identidade Visual IA)
             </h3>
             <p className="text-[10px] text-slate-500 mt-0.5">
-              Este prompt representa o contexto estruturado oculto que é enviado em anexo em cada geração de texto ou imagem da OpenAI.
+              Estas informações servem de referência para os modelos de texto locais e para a criação manual de peças.
             </p>
           </div>
           <button

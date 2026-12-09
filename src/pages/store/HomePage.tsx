@@ -23,7 +23,8 @@ import { HomeLiveShopSection } from '../../components/home/HomeLiveShopSection';
 import { StoryShopCarousel } from '../../components/store/StoryShopCarousel';
 import { homeCacheService } from '../../services/homeCacheService';
 import { fetchEligibleHomePromotions } from '../../services/homePromotionService';
-import { applyHomeSectionLimit, hasRegisteredHomeImage, isEligibleHomePromotion } from '../../lib/homePromotionRules';
+import { applyHomeSectionLimit, hasRegisteredHomeImage, isEligibleAnyHomePromotion } from '../../lib/homePromotionRules';
+import { usePromotion } from '../../contexts/PromotionContext';
 
 interface Banner {
   id: string;
@@ -44,6 +45,7 @@ interface OfferBanner {
 }
 
 export default function HomePage() {
+  const { activePromotions, calculateProductPrice } = usePromotion();
   const homeStartTime = useRef<number>(performance.now());
   const hasLoggedStart = useRef(false);
   if (import.meta.env.DEV && !hasLoggedStart.current) {
@@ -130,7 +132,7 @@ export default function HomePage() {
   const loadDeferredData = useCallback(async (isFull = false) => {
     try {
       // 1. Check memory cache for already computed home data
-      const cacheKey = isFull ? 'home_deferred_data_full' : 'home_deferred_data_initial';
+      const cacheKey = isFull ? 'home_local_rules_v3_full' : 'home_local_rules_v3_initial';
       const cachedDeferred = cacheService.get(cacheKey);
       if (cachedDeferred) {
         setVisibleProducts(cachedDeferred.visibleProducts || []);
@@ -171,19 +173,8 @@ export default function HomePage() {
       customProductIdsToFetch = Array.from(new Set(customProductIdsToFetch));
       categoryIdsToFetch = Array.from(new Set(categoryIdsToFetch));
 
-      // 3. Get Home Curation (AI curation)
-      let curadoria: any = null;
-      if (isFull) {
-        try {
-          const docRef = doc(db, 'ai_curation', 'home');
-          const docSnap = await getDoc(docRef);
-          if (docSnap.exists()) {
-            curadoria = docSnap.data();
-          }
-        } catch (e) {
-          console.warn('IA Home Curatory fails:', e);
-        }
-      }
+      // A curadoria histórica foi desativada: as configurações do Visual Home
+      // são a única fonte de decisão sobre seções e ordenação.
 
       // 4. Fetch categories first to display category bubbles immediately!
       let allCats: Category[] = [];
@@ -191,7 +182,7 @@ export default function HomePage() {
         const cSnap = await getDocs(query(collection(db, 'categories'), where('isActive', '==', true)));
         allCats = cSnap.docs.map(d => ({ id: d.id, ...d.data() } as Category));
         // Show them immediately with a quick random/shuffled fallback
-        const initialSortedCats = [...allCats].sort(() => Math.random() - 0.5);
+        const initialSortedCats = [...allCats].sort((a, b) => (Number((a as any).sortOrder) || 0) - (Number((b as any).sortOrder) || 0) || String(a.name || '').localeCompare(String(b.name || '')));
         setCategories(initialSortedCats);
       } catch (e) {
         console.error("Error loading categories:", e);
@@ -298,8 +289,7 @@ export default function HomePage() {
         });
 
         if (productsOfThisCat.length > 0) {
-          const randomIndex = Math.floor(Math.random() * productsOfThisCat.length);
-          const randomProduct = productsOfThisCat[randomIndex];
+          const randomProduct = productsOfThisCat[0];
           
           if (randomProduct.images && randomProduct.images.length > 0) {
             const mainImg = randomProduct.images.find((img: { isMain?: boolean; url: string }) => img.isMain) || randomProduct.images[0];
@@ -309,39 +299,21 @@ export default function HomePage() {
         return cat;
       });
 
-      // Shuffle the categories randomly as requested
-      const sortedCategoriesWithImages = [...categoriesWithImages].sort(() => Math.random() - 0.5);
+      // Ordenação estável por prioridade cadastrada e nome.
+      const sortedCategoriesWithImages = [...categoriesWithImages].sort((a, b) => (Number((a as any).sortOrder) || 0) - (Number((b as any).sortOrder) || 0) || String(a.name || '').localeCompare(String(b.name || '')));
 
       setCategories(sortedCategoriesWithImages);
 
       // Compute sections/curation
       const usedIds = new Set<string>();
       let lancamentos, destaques, maisVendidos, emAlta, recomendados, ofertas;
-      ofertas = actualVisibleProducts.filter(isEligibleHomePromotion);
+      ofertas = actualVisibleProducts.filter(p => isEligibleAnyHomePromotion(p, activePromotions));
 
-      if (curadoria) {
-        const pickAi = (ids: string[]) => ids.map(id => actualVisibleProducts.find(p => p.id === id)).filter(p => !!p && !usedIds.has(p.id!)) as Product[];
-        
-        lancamentos = pickAi(curadoria.lancamentos);
-        lancamentos.forEach(p => usedIds.add(p.id!));
-
-        destaques = pickAi(curadoria.destaques);
-        destaques.forEach(p => usedIds.add(p.id!));
-
-        maisVendidos = pickAi(curadoria.maisVendidos);
-        maisVendidos.forEach(p => usedIds.add(p.id!));
-
-        emAlta = pickAi(curadoria.emAlta);
-        emAlta.forEach(p => usedIds.add(p.id!));
-
-        recomendados = getRecomendados(actualVisibleProducts, usedIds);
-      } else {
-        lancamentos = getLancamentos(actualVisibleProducts, usedIds);
-        destaques = getDestaques(actualVisibleProducts, usedIds);
-        maisVendidos = getMaisVendidos(actualVisibleProducts, usedIds);
-        emAlta = getEmAlta(actualVisibleProducts, usedIds);
-        recomendados = getRecomendados(actualVisibleProducts, usedIds);
-      }
+      lancamentos = getLancamentos(actualVisibleProducts, usedIds);
+      destaques = getDestaques(actualVisibleProducts, usedIds);
+      maisVendidos = getMaisVendidos(actualVisibleProducts, usedIds);
+      emAlta = getEmAlta(actualVisibleProducts, usedIds);
+      recomendados = getRecomendados(actualVisibleProducts, usedIds);
 
       [lancamentos, destaques, maisVendidos, emAlta, recomendados].forEach(sec => {
         if (sec.length < 8) sec.push(...fillFallback(actualVisibleProducts, usedIds, 8 - sec.length));
@@ -528,7 +500,7 @@ export default function HomePage() {
         }
         break;
       case 'promo':
-        result = visibleProducts.filter(isEligibleHomePromotion);
+        result = visibleProducts.filter(p => isEligibleAnyHomePromotion(p, activePromotions));
         break;
       case 'categories':
         if (settings.sourceDetails && settings.sourceDetails.length > 0) {
@@ -568,7 +540,7 @@ export default function HomePage() {
         result = [...sections.lancamentos];
         if (result.length === 0) result = getLancamentos(visibleProducts, new Set());
         break;
-      case 'ai_recs':
+      case 'ai_recs': // Compatibilidade com seções salvas antes da remoção da IA.
         result = [...sections.recomendados];
         if (result.length === 0) result = getRecomendados(visibleProducts, new Set());
         break;
@@ -586,7 +558,7 @@ export default function HomePage() {
         else if (id === 'maisVendidos') result = sections.maisVendidos;
         else if (id === 'emAlta') result = sections.emAlta;
         else if (id === 'recomendados') result = sections.recomendados;
-        else if (id === 'ofertas') result = sections.ofertas;
+        else if (id === 'ofertas') result = visibleProducts.filter(p => isEligibleAnyHomePromotion(p, activePromotions));
         else result = sections.destaques; // fallback for custom sections
         break;
     }
@@ -606,8 +578,8 @@ export default function HomePage() {
           break;
         case 'discount':
           result = [...result].sort((a, b) => {
-            const dA = a.promoPrice ? (a.price - a.promoPrice) : 0;
-            const dB = b.promoPrice ? (b.price - b.promoPrice) : 0;
+            const dA = a.price - calculateProductPrice({ id: a.id!, categoryId: a.categoryId, price: a.price, promoPrice: a.promoPrice }).price;
+            const dB = b.price - calculateProductPrice({ id: b.id!, categoryId: b.categoryId, price: b.price, promoPrice: b.promoPrice }).price;
             return dB - dA;
           });
           break;
@@ -912,7 +884,7 @@ export default function HomePage() {
                 </LazyLoad>
      
                 <LazyLoad rootMargin="300px">
-                  <ImperdiveisCarousel products={sections.ofertas} loading={loading} />
+                  <ImperdiveisCarousel products={visibleProducts.filter(p => isEligibleAnyHomePromotion(p, activePromotions))} loading={loading} />
                 </LazyLoad>
      
                 <LazyLoad rootMargin="300px">

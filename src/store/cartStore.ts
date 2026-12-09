@@ -22,6 +22,7 @@ export interface CartItem {
   promoPrice?: number;
   promoAllowedPaymentMethods?: string[];
   promotionId?: string;
+  isPriceListCampaign?: boolean;
   
   // Gift With Purchase Specific Fields
   isGift?: boolean;

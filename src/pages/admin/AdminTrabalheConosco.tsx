@@ -137,7 +137,7 @@ export default function AdminTrabalheConosco() {
     }
   };
 
-  // Trigger candidate profile evaluation through OpenAI
+  // Summarize provided candidate data without automated evaluation
   const handleTriggerIAAnalysis = async () => {
     if (!selectedCandidate?.id) return;
     try {
@@ -164,7 +164,7 @@ export default function AdminTrabalheConosco() {
       
       // Save AI analysis directly in Firestore candidate model
       await candidateService.updateCandidateAIAnalysis(selectedCandidate.id, result);
-      toast('Análise de Perfil da Inteligência Artificial gerada com sucesso!', 'success');
+      toast('Resumo descritivo atualizado. A avaliação do perfil é manual.', 'success');
 
       setCandidates(prev => prev.map(c => 
         c.id === selectedCandidate.id ? { ...c, aiAnalysis: result } : c
@@ -172,7 +172,7 @@ export default function AdminTrabalheConosco() {
       setSelectedCandidate(prev => prev ? { ...prev, aiAnalysis: result } : null);
     } catch (err: any) {
       console.error('[IA_ANALYSIS_ERROR]', err);
-      toast(err.message || 'Falha ao processar avaliação com Inteligência Artificial.', 'error');
+      toast(err.message || 'Falha ao preparar o resumo do candidato.', 'error');
     } finally {
       setAnalyzingIA(false);
     }
@@ -226,7 +226,7 @@ export default function AdminTrabalheConosco() {
             <Users className="text-red-600" />
             Trabalhe Conosco <span className="text-xs bg-red-600/25 border border-red-600/40 text-red-400 font-sans font-semibold rounded-full px-2.5 py-0.5">Painel de Candidaturas</span>
           </h1>
-          <p className="text-sm text-slate-400">Gerencie candidatos inscritos, leia as entrevistas conduzidas por IA e gere pareceres da OpenAI</p>
+          <p className="text-sm text-slate-400">Gerencie candidatos inscritos, consulte entrevistas e revise as fichas profissionalmente</p>
         </div>
         
         <button
@@ -781,7 +781,7 @@ export default function AdminTrabalheConosco() {
                     </motion.div>
                   )}
 
-                  {/* TAB 3: ANÁLISE IA (OPENAI INTEGRATION) */}
+                  {/* TAB 3: RESUMO DE DADOS LOCAIS */}
                   {activeTab === 'ia' && (
                     <motion.div
                       initial={{ opacity: 0, y: 5 }}
@@ -794,8 +794,8 @@ export default function AdminTrabalheConosco() {
                             <Brain size={18} />
                           </div>
                           <div>
-                            <h3 className="text-xs font-bold text-slate-200">Parecer Consultivo com OpenAI</h3>
-                            <p className="text-[10px] text-slate-400">Analisa o fit de marca, pontua virtudes, ressalvas e sugere roteiro sob medida</p>
+                            <h3 className="text-xs font-bold text-slate-200">Resumo da Ficha — Consulta</h3>
+                            <p className="text-[10px] text-slate-400">Exibe as informações disponíveis; avaliação profissional é responsabilidade da equipe</p>
                           </div>
                         </div>
 
@@ -812,7 +812,7 @@ export default function AdminTrabalheConosco() {
                           ) : (
                             <>
                               <Sparkles size={12} />
-                              {selectedCandidate.aiAnalysis ? 'Atualizar Avaliação por IA' : 'Gerar Avaliação por IA'}
+                              {selectedCandidate.aiAnalysis ? 'Atualizar resumo da ficha' : 'Gerar resumo da ficha'}
                             </>
                           )}
                         </button>
@@ -824,23 +824,25 @@ export default function AdminTrabalheConosco() {
                           {/* Nivel de Aderencia card banner */}
                           <div className="p-4 bg-slate-950 border border-slate-900 rounded-xl flex items-center justify-between">
                             <div>
-                              <span className="text-[10px] uppercase font-bold text-slate-500 block">Nível de Aderência Recomendado</span>
-                              <span className="text-xs text-slate-400">Com base no fit cultural da Discreta Boutique</span>
+                              <span className="text-[10px] uppercase font-bold text-slate-500 block">Avaliação de aderência</span>
+                              <span className="text-xs text-slate-400">Novo resumo exige avaliação manual da equipe</span>
                             </div>
                             <span className={`px-4 py-1.5 rounded-full border text-xs font-bold uppercase ${
                               selectedCandidate.aiAnalysis.nivelAderencia === 'alto' 
                                 ? 'bg-green-500/10 text-green-400 border-green-500/20' 
                                 : selectedCandidate.aiAnalysis.nivelAderencia === 'medio'
                                 ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                                : 'bg-red-500/10 text-red-400 border-red-500/20'
+                                : selectedCandidate.aiAnalysis.nivelAderencia === 'baixo'
+                                ? 'bg-red-500/10 text-red-400 border-red-500/20'
+                                : 'bg-slate-500/10 text-slate-300 border-slate-500/20'
                             }`}>
-                              Aderência: {selectedCandidate.aiAnalysis.nivelAderencia}
+                              Aderência: {selectedCandidate.aiAnalysis.nivelAderencia === 'nao_avaliado' ? 'Não avaliado' : selectedCandidate.aiAnalysis.nivelAderencia}
                             </span>
                           </div>
 
                           {/* Resumo */}
                           <div className="space-y-1">
-                            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Resumo Profissional da IA</span>
+                            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Resumo dos dados cadastrados</span>
                             <p className="text-xs text-slate-300 bg-slate-950/25 p-4 border border-slate-900 rounded-lg leading-relaxed italic">
                               "{selectedCandidate.aiAnalysis.resumoProfissional}"
                             </p>
@@ -901,7 +903,7 @@ export default function AdminTrabalheConosco() {
                           {/* Final Observation */}
                           {selectedCandidate.aiAnalysis.observacaoFinal && (
                             <div className="space-y-1">
-                              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Observação Final do Avaliador IA</span>
+                              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Observação Final</span>
                               <p className="text-xs text-slate-400 bg-slate-950/10 p-3 rounded-lg border border-slate-900/60 leading-relaxed font-sans">
                                 {selectedCandidate.aiAnalysis.observacaoFinal}
                               </p>
@@ -910,7 +912,7 @@ export default function AdminTrabalheConosco() {
 
                           <div className="text-[9px] text-slate-600 font-mono text-center flex items-center justify-center gap-1 mt-4">
                             <AlertCircle size={10} />
-                            <span>Nota: Parecer técnico consultivo de inteligência artificial. Decisão final e homologação restrita à liderança humana.</span>
+                            <span>Resumo descritivo local, sem parecer automático. A avaliação e a decisão cabem à equipe responsável.</span>
                           </div>
 
                         </div>
@@ -919,7 +921,7 @@ export default function AdminTrabalheConosco() {
                           <Brain size={28} className="text-slate-600 mb-2" />
                           <h4 className="text-xs font-bold text-slate-300">Nenhum parecer gerado</h4>
                           <p className="text-[10px] text-slate-500 mt-1 max-w-sm leading-relaxed">
-                            Aperte o botão superior "Gerar Avaliação por IA" para submeter a ficha estruturada do candidato ao motor OpenAI e obter insights automatizados.
+                            Aperte o botão superior "Gerar resumo da ficha" para consultar as informações registradas. A avaliação profissional deve ser realizada pela equipe.
                           </p>
                         </div>
                       )}

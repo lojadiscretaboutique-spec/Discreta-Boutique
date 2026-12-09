@@ -19,25 +19,31 @@ interface FirebaseAppConfig {
 
 const typedConfig = firebaseConfig as FirebaseAppConfig;
 
-// Strict Project ID Enforcement
+// Strict Project ID & Production Database Enforcement
 const EXPECTED_PROJECT_ID = "gen-lang-client-0000764233";
+const PRODUCTION_DATABASE_ID = "(default)";
 if (typedConfig.projectId !== EXPECTED_PROJECT_ID) {
   throw new Error(`CRITICAL: Firebase Project ID Mismatch. Found: ${typedConfig.projectId}, Expected: ${EXPECTED_PROJECT_ID}`);
+}
+
+const rawDbId = typedConfig.firestoreDatabaseId;
+if (rawDbId && rawDbId !== PRODUCTION_DATABASE_ID) {
+  console.warn(
+    `⚠️ [Firestore Client] Ignoring non-production databaseId "${rawDbId}" and enforcing "${PRODUCTION_DATABASE_ID}" for project ${EXPECTED_PROJECT_ID}.`
+  );
 }
 
 // Initialize Firebase
 console.log("🔥 [Firebase Client] Initializing with Project:", typedConfig.projectId);
 export const app = initializeApp(typedConfig);
 
-// Initialize Firestore with settings for better stability in sandboxed environments
-const dbId = typedConfig.firestoreDatabaseId;
-export const db = (dbId && dbId !== '(default)')
-  ? initializeFirestore(app, { experimentalForceLongPolling: true }, dbId)
-  : initializeFirestore(app, { experimentalForceLongPolling: true });
+// Always bind to the production (default) Firestore database for Discreta Boutique
+export const db = initializeFirestore(app, { experimentalForceLongPolling: true });
 
 export const auth = getAuth(app);
 export const storage = getStorage(app, typedConfig.storageBucket);
 
 console.log("📍 [Firebase Client] App Project ID:", app.options.projectId);
-console.log("📦 [Firestore Client] Initialized Database:", typedConfig.firestoreDatabaseId || '(default)');
+console.log("📦 [Firestore Client] Initialized Database:", PRODUCTION_DATABASE_ID);
+
 

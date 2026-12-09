@@ -1,3 +1,4 @@
+import { hasActivePriceListCampaign, type PriceListCampaign } from './priceListPromotion';
 /** Regras únicas para a vitrine automática de produtos em promoção. */
 export interface HomePromotionCandidate {
   active?: boolean;
@@ -32,10 +33,23 @@ export function hasRegisteredHomeImage(product: HomePromotionCandidate): boolean
       .some(url => typeof url === 'string' && url.trim() !== '');
 }
 
-export function isEligibleHomePromotion(product: HomePromotionCandidate): boolean {
+export function isEligibleHomePromotionCandidate(product: HomePromotionCandidate): boolean {
   if (product.active !== true || product.extras?.showInCatalog === false) return false;
   if (!Number.isFinite(Number(product.stock)) || Number(product.stock) <= 0) return false;
-  return hasRegisteredHomeImage(product) && validHomePromoPrice(product) !== null;
+  return hasRegisteredHomeImage(product);
+}
+
+export function isEligibleHomePromotion(product: HomePromotionCandidate): boolean {
+  return isEligibleHomePromotionCandidate(product) && validHomePromoPrice(product) !== null;
+}
+
+export function isEligibleAnyHomePromotion(
+  product: HomePromotionCandidate & { id?: string }, campaigns: PriceListCampaign[]
+): boolean {
+  return isEligibleHomePromotionCandidate(product) && (
+    validHomePromoPrice(product) !== null ||
+    (!!product.id && hasActivePriceListCampaign(campaigns, product.id, Number(product.price)))
+  );
 }
 
 /** A origem automática promocional nunca obedece ao limite visual da seção. */

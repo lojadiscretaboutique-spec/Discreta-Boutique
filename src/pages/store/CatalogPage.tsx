@@ -16,6 +16,7 @@ import { useCartStore } from '../../store/cartStore';
 import { useCustomerAuthStore } from '../../store/customerAuthStore';
 import { catalogSectionsService, SECTION_METADATA, CatalogSection } from '../../services/catalogSectionsService';
 import { usePromotion } from '../../contexts/PromotionContext';
+import { hasActivePriceListCampaign } from '../../lib/priceListPromotion';
 import { visualHomeService, VisualHomeSettings } from '../../services/visualHomeService';
 
 import { useTheme } from '../../contexts/ThemeContext';
@@ -55,6 +56,12 @@ function normalizeSectionId(secId: string): string {
 }
 
 export function CatalogPage() {
+  const { activePromotions, calculateProductPrice } = usePromotion();
+  const effectivePrice = (p: Product) => calculateProductPrice({
+    id: p.id!, categoryId: p.categoryId, price: p.price, promoPrice: p.promoPrice
+  }).price;
+  const isPromo = (p: Product) => !!p.onSale || (p.promoPrice != null && p.promoPrice > 0 && p.promoPrice < p.price) ||
+    !!(p.id && hasActivePriceListCampaign(activePromotions, p.id, p.price));
   const { currentTheme } = useTheme();
   const { slug: routeSlug } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -227,8 +234,8 @@ export function CatalogPage() {
       if (selectedSection === 'promocoes' && filtered.length > 0 && lastRankedSection.current !== rankKey) {
         // Optimized local sort for promotions (biggest discount first)
         const sorted = [...filtered].sort((a, b) => {
-          const discountA = a.price > 0 ? (a.price - (a.promoPrice || a.price)) / a.price : 0;
-          const discountB = b.price > 0 ? (b.price - (b.promoPrice || b.price)) / b.price : 0;
+          const discountA = a.price > 0 ? (a.price - effectivePrice(a)) / a.price : 0;
+          const discountB = b.price > 0 ? (b.price - effectivePrice(b)) / b.price : 0;
           return discountB - discountA;
         });
         lastRankedSection.current = rankKey;
@@ -266,7 +273,7 @@ export function CatalogPage() {
         
         switch (settings.source) {
           case 'promo':
-            sectionProds = products.filter(p => !!p.onSale || (p.promoPrice && p.promoPrice < p.price));
+            sectionProds = products.filter(isPromo);
             break;
           case 'categories':
             if (settings.sourceDetails && settings.sourceDetails.length > 0) {
@@ -398,15 +405,15 @@ export function CatalogPage() {
               }
               sectionProds = [...sectionProds].sort((a, b) => (b.score || 0) - (a.score || 0));
             } else if (normalizedId === 'ofertas') {
-              sectionProds = products.filter(p => !!p.onSale || (p.promoPrice && p.promoPrice < p.price));
+              sectionProds = products.filter(isPromo);
               sectionProds = [...sectionProds].sort((a, b) => {
-                const isAPromo = !!a.onSale || (a.promoPrice && a.promoPrice < a.price);
-                const isBPromo = !!b.onSale || (b.promoPrice && b.promoPrice < b.price);
+                const isAPromo = isPromo(a);
+                const isBPromo = isPromo(b);
                 if (isAPromo && !isBPromo) return -1;
                 if (!isAPromo && isBPromo) return 1;
                 if (isAPromo && isBPromo) {
-                  const discA = (a.price - (a.promoPrice || a.price)) / a.price;
-                  const discB = (b.price - (b.promoPrice || b.price)) / b.price;
+                  const discA = (a.price - effectivePrice(a)) / a.price;
+                  const discB = (b.price - effectivePrice(b)) / b.price;
                   return discB - discA;
                 }
                 return 0;
@@ -432,16 +439,16 @@ export function CatalogPage() {
               break;
             case 'discount':
               sectionProds = [...sectionProds].sort((a, b) => {
-                const dA = a.promoPrice ? (a.price - a.promoPrice) : 0;
-                const dB = b.promoPrice ? (b.price - b.promoPrice) : 0;
+                const dA = a.price - effectivePrice(a);
+                const dB = b.price - effectivePrice(b);
                 return dB - dA;
               });
               break;
             case 'price_asc':
-              sectionProds = [...sectionProds].sort((a, b) => (a.promoPrice || a.price) - (b.promoPrice || b.price));
+              sectionProds = [...sectionProds].sort((a, b) => effectivePrice(a) - effectivePrice(b));
               break;
             case 'price_desc':
-              sectionProds = [...sectionProds].sort((a, b) => (b.promoPrice || b.price) - (a.promoPrice || a.price));
+              sectionProds = [...sectionProds].sort((a, b) => effectivePrice(b) - effectivePrice(a));
               break;
             case 'random':
               sectionProds = [...sectionProds].sort((a, b) => {
@@ -455,7 +462,9 @@ export function CatalogPage() {
 
         result = sectionProds;
       } else {
-        result = catalogSectionsService.applySectionLogic(result, selectedSection as CatalogSection);
+        result = normalizeSectionId(selectedSection) === 'ofertas'
+          ? result.filter(isPromo)
+          : catalogSectionsService.applySectionLogic(result, selectedSection as CatalogSection);
       }
     }
 
@@ -502,7 +511,7 @@ export function CatalogPage() {
     }
 
     return result;
-  }, [debouncedSearch, selectedCat, selectedSection, selectedSubcat, selectedCollection, products, categories, fullHomeStructure]);
+  }, [debouncedSearch, selectedCat, selectedSection, selectedSubcat, selectedCollection, products, categories, fullHomeStructure, activePromotions, calculateProductPrice]);
 
   useEffect(() => {
     setFiltered(filteredProducts);
@@ -951,7 +960,13 @@ export function ProductGridCard({ product, onItemClick }: { product: Product, on
         imageUrl: image || '',
         variantId: undefined,
         variantName: undefined,
-        isFreeShipping: pricing.isFreeShipping
+        isFreeShipping: pricing.isFreeShipping,
+        categoryId: product.categoryId,
+        originalPrice: pricing.originalPrice,
+        promoPrice: product.promoPrice,
+        promoAllowedPaymentMethods: pricing.promotion?.allowedPaymentMethods || [],
+        promotionId: pricing.promotion?.id,
+        isPriceListCampaign: pricing.promotion?.type === 'price_list'
       });
       // Track conversion
       productService.trackInteraction(product.id!, 'conversion');
